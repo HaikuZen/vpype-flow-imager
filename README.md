@@ -6,6 +6,12 @@
 
 ## Getting Started
 
+The installation commands below use the `[all]` extra, which adds two optional packages:
+* `numba` - compiles the flowline tracing, which makes it several times faster (see [Speed](#speed)).
+* `hnswlib` - only needed for the optional `--hnsw_searcher`. It needs a C++ compiler to install (see below).
+
+Use `[fast]` instead of `[all]` to get only `numba`, or leave the extra out for a minimal installation. The result of `flow_img` is the same either way, only the speed differs.
+
 For an existing *vpype* installation using pipx, use the following command:
 
 ```bash
@@ -20,7 +26,7 @@ $ pip install 'git+https://github.com/serycjon/vpype-flow-imager.git#egg=vpype-f
 
 For a new installation of `vpype flow imager`, use the following commands:
 ```bash
-$ python3.8 -m venv my_virtual_env
+$ python3 -m venv my_virtual_env
 $ source my_virtual_env/bin/activate
 $ pip install 'git+https://github.com/serycjon/vpype-flow-imager.git#egg=vpype-flow-imager[all]'
 ```
@@ -105,14 +111,10 @@ Options:
 ```
 
 
-The `[all]` extra installs two optional packages:
-* `numba` - compiles the flowline tracing, which makes it several times faster (an 800px image takes seconds instead of a minute). It is used automatically when installed; `--no_jit` turns it off. The result is identical either way. The first run after installing spends a few seconds compiling; later runs reuse the compiled code.
-* `hnswlib` - only needed for the optional `--hnsw_searcher`. Installing it needs a C++ compiler. One way of getting the compiler on Windows is installing Visual Studio with C++ package ([tutorial](https://docs.microsoft.com/en-us/cpp/build/vscpp-step-0-installation?view=msvc-160)).
-
-To get only the speed-up, use the `[fast]` extra instead of `[all]`.
-If the installation fails on some things related to "hnswlib", use `[fast]`, or remove the `[all]` from the installation command, e.g.:
+Installing `hnswlib` (part of `[all]`) needs a C++ compiler. One way of getting the compiler on Windows is installing Visual Studio with C++ package ([tutorial](https://docs.microsoft.com/en-us/cpp/build/vscpp-step-0-installation?view=msvc-160)).
+If the installation fails on some things related to "hnswlib", use `[fast]` instead of `[all]`; `hnswlib` is only needed for `--hnsw_searcher`:
 ```bash
-$ pipx inject vpype git+https://github.com/serycjon/vpype-flow-imager
+$ pipx inject vpype 'git+https://github.com/serycjon/vpype-flow-imager.git#egg=vpype-flow-imager[fast]'
 ```
 
 If you still get errors, feel free to create an issue here on github, or ask around at the ([drawingbots discord](https://discordapp.com/invite/XHP3dBg)).
@@ -124,6 +126,24 @@ information). Here is an example:
 $ vpype flow_img input.jpg write output.svg
 ```
 
+## Speed
+
+Version 1.1 is much faster than 1.0. Times for `examples/coffee.jpg` at the default `--max_size 800`:
+
+| Command | 1.0.8 | 1.1 | 1.1 with `numba` |
+|---|---|---|---|
+| `flow_img coffee.jpg` | 133 s | 20 s | 4.5 s |
+| `flow_img -f curl_noise coffee.jpg` | 111 s | 19 s | 3.7 s |
+| `flow_img -efm 1 -dfm 1 coffee.jpg` | 134 s | 18 s | 5.2 s |
+| `flow_img --cmyk coffee.jpg` | 305 s | ~52 s | 10.6 s |
+
+(Windows 11, Python 3.11, Intel Core i7 Kaby Lake; see [CHANGELOG.md](CHANGELOG.md).)
+
+Tips:
+* Install `numba` (`[fast]` or `[all]` extra) for the biggest speed-up. It is used automatically. The first run after installing spends a few seconds compiling; later runs reuse the compiled code. `--no_jit` turns it off (the result is identical).
+* The time grows with the number of lines, so a smaller `--max_size` or larger `--min_sep` / `--max_sep` make it faster.
+* With `--cmyk`, `--jobs 0` draws the four layers in parallel processes. Starting a process takes a moment, so this only helps for large images (and more on Linux than on Windows).
+
 ## Examples
 
 The example output was generated with:
@@ -131,7 +151,7 @@ The example output was generated with:
 $ cd examples
 $ vpype flow_img -nf 6 coffee.jpg write coffee_out.svg show
 ```
-It took around 3 minutes on my laptop with version 1.0 (much less now, especially with `numba` installed).
+It took around 3 minutes on my laptop with version 1.0; version 1.1 is several times faster (see [Speed](#speed)).
 In this example, the flow field was rotated 6 times to get hexagonal structure in the result.
 
 The default:
@@ -172,9 +192,29 @@ Starting from the most interesting / useful:
 * `transparent_val` - Transparent pixels (from e.g. RGBA png image) get replaced by this 0-255 intensity (default 127). The transparent image parts always use the noise field (either `noise` or `curl_noise`) without image-controlled fields (`edge_field`, `dark_field`).  This can be used to obtain contrasting background.
 
 (feel free to create a pull request with better documentation)
+
+## Development
+
+Install from a clone in editable mode, with the test dependencies:
+```bash
+$ pip install -e '.[all,test]'
+```
+
+Run the tests:
+```bash
+$ pytest tests
+```
+The regression tests compare seeded output, at zero tolerance, against references in `tests/data/` made with an exact brute-force searcher, for every searcher, with and without `numba`, and with parallel layers. If you change the output on purpose, regenerate the references with `python benchmarks/make_reference.py [config ...]`.
+
+Measure the speed (per stage, per configuration and searcher):
+```bash
+$ python benchmarks/bench.py -s grid
+```
+
 ## License
 
 GNU GPLv3. See the [LICENSE](LICENSE) file for details.
 Example coffee photo by [jannoon028](https://www.freepik.com/free-photo/cup-coffee-viewed-from_992559.htm)
 Kd-tree searcher CC0 from [Python-KD-Tree](https://github.com/Vectorized/Python-KD-Tree).
+The vectorised simplex noise is a port of the 2D noise from [opensimplex](https://github.com/lmas/opensimplex) (MIT).
 
