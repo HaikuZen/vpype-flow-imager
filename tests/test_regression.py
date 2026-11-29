@@ -1,6 +1,9 @@
 """Seeded output must not change across performance work.
 
-References come from benchmarks/make_reference.py (exact brute-force searcher).
+References come from benchmarks/make_reference.py (exact brute-force searcher);
+ref_multi_field.npz was generated with the original code of commit 61cdb11.
+All exact searchers, with and without the numba tracer, must reproduce them
+bit-for-bit.
 """
 import os
 import sys
@@ -11,18 +14,22 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
                                 "benchmarks"))
 import harness  # noqa: E402
 import make_reference as ref  # noqa: E402
+from vpype_flow_imager import jit  # noqa: E402
 
-EXACT_SEARCHERS = [s for s in ("brute", "grid", "kdt")
-                   if harness.SEARCHERS.get(s) is not None]
+# (searcher, use_jit)
+EXACT_VARIANTS = [("brute", None), ("grid", False), ("kdt", None)]
+if jit.AVAILABLE:
+    EXACT_VARIANTS.append(("grid", True))
 
 
-@pytest.mark.parametrize("searcher", EXACT_SEARCHERS)
+@pytest.mark.parametrize("searcher, use_jit", EXACT_VARIANTS,
+                         ids=[f"{s}-{'jit' if j else 'py'}" for s, j in EXACT_VARIANTS])
 @pytest.mark.parametrize("config", list(harness.CONFIGS))
-def test_matches_reference(config, searcher):
+def test_matches_reference(config, searcher, use_jit):
     expected = harness.load_layers(ref.ref_path(config))
     actual, _ = harness.run_pipeline(config, max_size=ref.REF_MAX_SIZE, seed=ref.REF_SEED,
-                                     searcher=searcher)
-    diff = harness.compare_layers(actual, expected)
+                                     searcher=searcher, jit=use_jit)
+    diff = harness.compare_layers(actual, expected, atol=0)
     assert diff is None, diff
 
 
@@ -38,4 +45,13 @@ def test_approximate_searchers_run(searcher):
 def test_deterministic():
     a, _ = harness.run_pipeline("noise", max_size=ref.REF_MAX_SIZE, seed=7, searcher="brute")
     b, _ = harness.run_pipeline("noise", max_size=ref.REF_MAX_SIZE, seed=7, searcher="brute")
+    assert harness.compare_layers(a, b, atol=0) is None
+
+
+@pytest.mark.skipif(not jit.AVAILABLE, reason="numba not installed")
+def test_jit_matches_python_other_seed_and_options():
+    opts = dict(max_size=150, seed=123, searcher="grid", min_length=5, max_length=25,
+                test_frequency=3, n_fields=4, rotate=30)
+    a, _ = harness.run_pipeline("edge_dark", jit=True, **opts)
+    b, _ = harness.run_pipeline("edge_dark", jit=False, **opts)
     assert harness.compare_layers(a, b, atol=0) is None

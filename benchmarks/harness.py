@@ -37,6 +37,7 @@ CONFIGS = {
     "curl": {"field_type": "curl_noise"},
     "edge_dark": {"edge_field_multiplier": 1.0, "dark_field_multiplier": 1.0},
     "cmyk": {"cmyk": True},
+    "multi_field": {"n_fields": 3},
 }
 
 # Functions whose cumulative run time is reported per stage.
@@ -111,8 +112,9 @@ def stage_timer():
 
 
 def run_pipeline(config="noise", image=DEFAULT_IMAGE, max_size=800, seed=42,
-                 searcher="brute", **overrides):
-    """Run the flow_img pipeline. Returns (layers, timings) where layers is a
+                 searcher="brute", jit=None, **overrides):
+    """Run the flow_img pipeline. `jit` is passed to draw_image as use_jit
+    (None: use the numba tracer when possible). Returns (layers, timings) where layers is a
     list (one per output layer) of lists of (N, 2) path arrays."""
     opts = dict(BASE_OPTIONS)
     opts.update(CONFIGS[config])
@@ -147,6 +149,7 @@ def run_pipeline(config="noise", image=DEFAULT_IMAGE, max_size=800, seed=42,
                     dark_field_multiplier=opts["dark_field_multiplier"],
                     searcher_class=searcher_class,
                     rotate=opts["rotate"], flow_image_data=None,
+                    **({} if jit is None else {"use_jit": jit}),
                 )
                 layers.append([np.asarray(p, dtype=np.float64) for p in paths])
         total = time.perf_counter() - t0

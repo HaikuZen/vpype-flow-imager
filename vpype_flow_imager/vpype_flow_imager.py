@@ -26,6 +26,7 @@ import contextlib
 from .kdtree import KDTSearcher
 from .noise import noise2_grid
 from .searchers import GridSearcher, BruteForceSearcher  # noqa: F401
+from . import jit
 import functools
 import math
 from PIL import Image
@@ -144,6 +145,10 @@ eps = 1e-10
     help="Use approximate nearest neighbor search with hnswlib (the default before "
          "version 1.1; use it to reproduce drawings made with older versions)")
 @click.option(
+    "--no_jit", is_flag=True,
+    help="Do not use the numba-compiled tracer even if numba is installed "
+         "(the result is the same, just slower)")
+@click.option(
     "--cmyk", is_flag=True,
     help="Split image to CMYK and process each channel separately.  The results are in consecutively numbered layers, starting from `layer`.")
 @click.option(
@@ -164,7 +169,7 @@ def vpype_flow_imager(document, layer, filename, flow_image, noise_coeff, n_fiel
                       test_frequency,
                       field_type, transparent_val, transparent_mask,
                       edge_field_multiplier, dark_field_multiplier,
-                      kdtree_searcher, hnsw_searcher,
+                      kdtree_searcher, hnsw_searcher, no_jit,
                       cmyk, rotate):
     """
     Generate flowline representation from an image.
@@ -215,7 +220,8 @@ def vpype_flow_imager(document, layer, filename, flow_image, noise_coeff, n_fiel
                                      edge_field_multiplier=edge_field_multiplier,
                                      dark_field_multiplier=dark_field_multiplier,
                                      searcher_class=searcher_class,
-                                     rotate=rotate, flow_image_data=flow_image_data
+                                     rotate=rotate, flow_image_data=flow_image_data,
+                                     use_jit=False if no_jit else None,
                                      )
 
             lc = vp.LineCollection()
@@ -356,7 +362,7 @@ def draw_image(gray_img, alpha,
                transparent_val=127, transparent_mask=True,
                field_type='noise',
                edge_field_multiplier=None, dark_field_multiplier=None,
-               searcher_class=None, rotate=0, flow_image_data=None):
+               searcher_class=None, rotate=0, flow_image_data=None, use_jit=None):
     logger.debug(f"gray_img.shape: {gray_img.shape}")
     gray = resize_to_max(gray_img, max_img_size)
     scale_to_orig = gray_img.shape[0] / float(gray.shape[0])
@@ -427,6 +433,7 @@ def draw_image(gray_img, alpha,
 
     def d_sep_fn(pos):
         return d_sep_map.at(pos[0], pos[1])
+    d_sep_fn.pixel_map = d_sep_map  # lets the compiled tracer use the same map
 
     logger.info('Drawing flowlines')
     paths = draw_fields_uniform(fields, d_sep_fn,
@@ -435,7 +442,8 @@ def draw_image(gray_img, alpha,
                                 min_length=min_length, max_length=max_length,
                                 search_ef=search_ef,
                                 test_frequency=test_frequency,
-                                searcher_class=searcher_class)
+                                searcher_class=searcher_class,
+                                use_jit=use_jit)
 
     if transparent_mask:
         paths = mask_paths(paths, data_mask)
@@ -529,16 +537,30 @@ def draw_fields_uniform(fields, d_sep_fn, d_test_fn=None,
                         guide=None,
                         min_length=0, max_length=20,
                         search_ef=50, test_frequency=2,
-                        searcher_class=None):
+                        searcher_class=None, use_jit=None):
+    """ use_jit: None to use the numba tracer when possible, False to never use it """
+    if searcher_class is None:
+        searcher_class = GridSearcher
+    # The compiled tracer implements exactly this configuration
+    jit_supported = (searcher_class is GridSearcher and d_test_fn is None
+                     and hasattr(d_sep_fn, 'pixel_map'))
+    if use_jit is None:
+        use_jit = jit_supported and jit.AVAILABLE
+    elif use_jit and not (jit_supported and jit.AVAILABLE):
+        logger.warning('The numba tracer is not available for this configuration; '
+                       'using the Python one')
+        use_jit = False
+
     if d_test_fn is None:
         def d_test_fn(*args, **kwargs):
             return d_sep_fn(*args, **kwargs) / test_frequency
 
     H, W = fields[0].shape[:2]
 
-    if searcher_class is None:
-        searcher_class = GridSearcher
-    if getattr(searcher_class, 'needs_bounds', False):
+    if use_jit:
+        path_searcher_class = searcher_class.path_searcher_class
+        searcher_class = functools.partial(searcher_class, width=W, height=H, use_jit=True)
+    elif getattr(searcher_class, 'needs_bounds', False):
         path_searcher_class = searcher_class.path_searcher_class
         searcher_class = functools.partial(searcher_class, width=W, height=H)
     else:
@@ -569,6 +591,11 @@ def draw_fields_uniform(fields, d_sep_fn, d_test_fn=None,
     searcher = searcher_class([np.array([-10, -10])],
                               max_elements=64000,
                               search_ef=search_ef)
+    tracer = None
+    if use_jit:
+        tracer = jit.JitTracer(fields, d_sep_fn.pixel_map.img, test_frequency,
+                               min_length, max_length, searcher)
+        logger.debug('Using the numba-compiled tracer')
     paths = []
     seed_pos = np.array((W / 2, H / 2))
     seedpoints = [seed_pos]
@@ -593,44 +620,30 @@ def draw_fields_uniform(fields, d_sep_fn, d_test_fn=None,
                 # no more seedpoints
                 break
 
-            start_field = np.random.randint(len(fields))
-
-            def select_field(path_len, direction):
-                same_field_len = 10
-
-                idx = int(direction * path_len // same_field_len) + start_field
-                idx = idx % len(fields)
-                return fields[idx]
-
-            class MemorySelector():
-                def __init__(self, fields):
-                    self.same_field_len = 10
-                    self.cur_len = 0
-                    self.idx = np.random.randint(len(fields))
-                    self.fields = fields
-
-                def select_field(self, path_len, direction):
-                    if (path_len - self.cur_len) > self.same_field_len:
-                        self.cur_len = path_len
-                        idx_delta = np.random.randint(-1, 1 + 1)
-                        self.idx = (self.idx + idx_delta) % len(self.fields)
-
-                    return self.fields[self.idx]
+            # unused since the switch to MemorySelector, but still drawn so that
+            # the random stream (and so the output for a given seed) is unchanged
+            np.random.randint(len(fields))
 
             selector = MemorySelector(fields)
 
-            path = compute_streamline(selector.select_field, seed_pos,
-                                      searcher,
-                                      d_test_fn, d_sep_fn,
-                                      should_stop_fn=should_stop,
-                                      searcher_class=path_searcher_class)
+            if tracer is not None:
+                path = tracer.trace(seed_pos, selector)
+            else:
+                path = compute_streamline(selector.select_field, seed_pos,
+                                          searcher,
+                                          d_test_fn, d_sep_fn,
+                                          should_stop_fn=should_stop,
+                                          searcher_class=path_searcher_class)
             if len(path) <= 2:
                 # nothing found
                 # logging.debug('streamline ended immediately')
                 continue
 
-            for pt in path:
-                searcher.add_point(pt)
+            if hasattr(searcher, 'add_points'):
+                searcher.add_points(path)
+            else:
+                for pt in path:
+                    searcher.add_point(pt)
             paths.append(path)
 
             new_seedpoints = generate_seedpoints(path, d_sep_fn,
@@ -644,6 +657,25 @@ def draw_fields_uniform(fields, d_sep_fn, d_test_fn=None,
 
     pbar.close()
     return paths
+
+
+class MemorySelector():
+    ''' Picks the flow field for a streamline, randomly stepping to a
+    neighbouring field every `same_field_len` of path length. '''
+
+    def __init__(self, fields):
+        self.same_field_len = 10
+        self.cur_len = 0
+        self.idx = np.random.randint(len(fields))
+        self.fields = fields
+
+    def select_field(self, path_len, direction):
+        if (path_len - self.cur_len) > self.same_field_len:
+            self.cur_len = path_len
+            idx_delta = np.random.randint(-1, 1 + 1)
+            self.idx = (self.idx + idx_delta) % len(self.fields)
+
+        return self.fields[self.idx]
 
 
 def inside(xy_pt, H, W):

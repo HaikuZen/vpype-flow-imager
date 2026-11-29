@@ -26,7 +26,9 @@ setup(
         'pillow',
     ],
     extras_require={
-        "all": ['hnswlib>=0.5.0'],
+        "all": ['hnswlib>=0.5.0', 'numba'],
+        # compiled tracer, ~4x faster; used automatically when installed
+        "fast": ['numba'],
         # opensimplex is only the reference the vectorised noise is tested against
         "test": ['pytest', 'opensimplex>=0.4,<0.5'],
     },

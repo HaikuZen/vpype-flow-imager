@@ -62,7 +62,7 @@ class GridSearcher:
     EMPTY = 1e100
 
     def __init__(self, points, width, height, cell_size=2.0, capacity=8,
-                 max_elements=None, search_ef=None):
+                 max_elements=None, search_ef=None, use_jit=False):
         self.cell = float(cell_size)
         self.nx = int(math.ceil(width / self.cell)) + 1
         self.ny = int(math.ceil(height / self.cell)) + 1
@@ -70,11 +70,20 @@ class GridSearcher:
         # x and y in separate arrays, so a block slice is contiguous per cell
         self.xs = np.full((self.ny, self.nx, self.cap), self.EMPTY)
         self.ys = np.full((self.ny, self.nx, self.cap), self.EMPTY)
-        self.counts = [0] * (self.nx * self.ny)
-        self.max_count = 0  # largest number of points in any one cell
+        self.counts = np.zeros(self.nx * self.ny, dtype=np.int64)
+        self.meta = np.zeros(1, dtype=np.int64)  # [largest number of points in a cell]
         self.outside = []
+        self.outside_arr = np.zeros((0, 2))
+        self._kernels = None
+        if use_jit:
+            from .jit import make_grid_kernels
+            self._kernels = make_grid_kernels()
         for p in points:
             self.add_point(p)
+
+    @property
+    def max_count(self):
+        return int(self.meta[0])
 
     def _grow(self):
         shape = (self.ny, self.nx, 2 * self.cap)
@@ -90,17 +99,33 @@ class GridSearcher:
         cy = math.floor(y / self.cell)
         if not (0 <= cx < self.nx and 0 <= cy < self.ny):
             self.outside.append((x, y))
+            self.outside_arr = np.array(self.outside, dtype=np.float64)
             return
         ci = cy * self.nx + cx
-        k = self.counts[ci]
+        k = int(self.counts[ci])
         if k == self.cap:
             self._grow()
         self.xs[cy, cx, k] = x
         self.ys[cy, cx, k] = y
         k += 1
         self.counts[ci] = k
-        if k > self.max_count:
-            self.max_count = k
+        if k > self.meta[0]:
+            self.meta[0] = k
+
+    def add_points(self, points):
+        """Add an (N, 2) array of points (same result as add_point on each)."""
+        if self._kernels is None:
+            for p in points:
+                self.add_point(p)
+            return
+        add_kernel = self._kernels[1]
+        pts = np.ascontiguousarray(points, dtype=np.float64)
+        i = 0
+        while i < len(pts):
+            i = add_kernel(self.xs, self.ys, self.counts, self.meta, self.cell, pts, i)
+            if i < len(pts):
+                self.add_point(pts[i])  # grows the grid or stores an outside point
+                i += 1
 
     def get_nearest(self, query, max_dist=None):
         qx, qy = float(query[0]), float(query[1])
@@ -108,6 +133,11 @@ class GridSearcher:
             r = self.cell * max(self.nx, self.ny)  # whole grid
         else:
             r = float(max_dist)
+
+        if self._kernels is not None:
+            d2 = self._kernels[0](self.xs, self.ys, self.max_count, self.cell,
+                                  self.outside_arr, len(self.outside), qx, qy, r)
+            return math.sqrt(d2), None
 
         best_d2 = math.inf
         best = None

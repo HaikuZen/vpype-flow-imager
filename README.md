@@ -83,6 +83,9 @@ Options:
                                   hnswlib (the default before version 1.1; use
                                   it to reproduce drawings made with older
                                   versions)  [default: False]
+  --no_jit                        Do not use the numba-compiled tracer even if
+                                  numba is installed (the result is the same,
+                                  just slower)  [default: False]
   --cmyk                          Split image to CMYK and process each channel
                                   separately.  The results are in
                                   consecutively numbered layers, starting from
@@ -95,9 +98,12 @@ Options:
 ```
 
 
-The `[all]` extra installs `hnswlib`, which is only needed for the optional `--hnsw_searcher`; the default searcher needs no extra packages.
-Installing `hnswlib` needs a C++ compiler. One way of getting the compiler on Windows is installing Visual Studio with C++ package ([tutorial](https://docs.microsoft.com/en-us/cpp/build/vscpp-step-0-installation?view=msvc-160)).
-If the installation fails on some things related to "hnswlib", simply remove the `[all]` from the installation command, e.g.:
+The `[all]` extra installs two optional packages:
+* `numba` - compiles the flowline tracing, which makes it several times faster (an 800px image takes seconds instead of a minute). It is used automatically when installed; `--no_jit` turns it off. The result is identical either way. The first run after installing spends a few seconds compiling; later runs reuse the compiled code.
+* `hnswlib` - only needed for the optional `--hnsw_searcher`. Installing it needs a C++ compiler. One way of getting the compiler on Windows is installing Visual Studio with C++ package ([tutorial](https://docs.microsoft.com/en-us/cpp/build/vscpp-step-0-installation?view=msvc-160)).
+
+To get only the speed-up, use the `[fast]` extra instead of `[all]`.
+If the installation fails on some things related to "hnswlib", use `[fast]`, or remove the `[all]` from the installation command, e.g.:
 ```bash
 $ pipx inject vpype git+https://github.com/serycjon/vpype-flow-imager
 ```
@@ -118,7 +124,7 @@ The example output was generated with:
 $ cd examples
 $ vpype flow_img -nf 6 coffee.jpg write coffee_out.svg show
 ```
-It took around 3 minutes on my laptop.
+It took around 3 minutes on my laptop with version 1.0 (much less now, especially with `numba` installed).
 In this example, the flow field was rotated 6 times to get hexagonal structure in the result.
 
 The default:
