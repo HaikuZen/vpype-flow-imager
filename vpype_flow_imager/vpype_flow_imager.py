@@ -27,8 +27,10 @@ from .kdtree import KDTSearcher
 from .noise import noise2_grid
 from .searchers import GridSearcher, BruteForceSearcher  # noqa: F401
 from . import jit
+import concurrent.futures
 import functools
 import math
+import os
 from PIL import Image
 
 import click
@@ -149,8 +151,14 @@ eps = 1e-10
     help="Do not use the numba-compiled tracer even if numba is installed "
          "(the result is the same, just slower)")
 @click.option(
+    "-j", "--jobs", type=vpype_cli.IntegerType(), default=1,
+    help="Number of layers (with --cmyk) to draw in parallel processes; 0 for one "
+         "per layer, at most the number of CPU cores. Starting a process takes a "
+         "moment, so this only pays off for large images. The result is the same "
+         "for any value.")
+@click.option(
     "--cmyk", is_flag=True,
-    help="Split image to CMYK and process each channel separately.  The results are in consecutively numbered layers, starting from `layer`.")
+    help="Split image to CMYK and process each channel separately.  The results are in consecutively numbered layers, starting from `layer`.  See --jobs to draw the channels in parallel.")
 @click.option(
     "--rotate", type=vpype_cli.FloatType(), default=0, metavar='DEGREES',
     help="rotate the flow field")
@@ -169,7 +177,7 @@ def vpype_flow_imager(document, layer, filename, flow_image, noise_coeff, n_fiel
                       test_frequency,
                       field_type, transparent_val, transparent_mask,
                       edge_field_multiplier, dark_field_multiplier,
-                      kdtree_searcher, hnsw_searcher, no_jit,
+                      kdtree_searcher, hnsw_searcher, no_jit, jobs,
                       cmyk, rotate):
     """
     Generate flowline representation from an image.
@@ -205,25 +213,25 @@ def vpype_flow_imager(document, layer, filename, flow_image, noise_coeff, n_fiel
 
         alpha = get_alpha_channel(img)
 
-        for layer_i, img_layer in enumerate(img_layers):
-            logger.info(f"computing layer {layer_i+1}")
-            numpy_paths = draw_image(img_layer, alpha,
-                                     mult=noise_coeff, n_fields=n_fields,
-                                     min_sep=min_sep, max_sep=max_sep,
-                                     min_length=min_length, max_length=max_length,
-                                     max_img_size=max_size, flow_seed=flow_seed,
-                                     search_ef=search_ef,
-                                     test_frequency=test_frequency,
-                                     field_type=field_type,
-                                     transparent_val=transparent_val,
-                                     transparent_mask=transparent_mask,
-                                     edge_field_multiplier=edge_field_multiplier,
-                                     dark_field_multiplier=dark_field_multiplier,
-                                     searcher_class=searcher_class,
-                                     rotate=rotate, flow_image_data=flow_image_data,
-                                     use_jit=False if no_jit else None,
-                                     )
+        layers_paths = draw_layers(
+            img_layers, alpha, jobs=jobs,
+            mult=noise_coeff, n_fields=n_fields,
+            min_sep=min_sep, max_sep=max_sep,
+            min_length=min_length, max_length=max_length,
+            max_img_size=max_size, flow_seed=flow_seed,
+            search_ef=search_ef,
+            test_frequency=test_frequency,
+            field_type=field_type,
+            transparent_val=transparent_val,
+            transparent_mask=transparent_mask,
+            edge_field_multiplier=edge_field_multiplier,
+            dark_field_multiplier=dark_field_multiplier,
+            searcher_class=searcher_class,
+            rotate=rotate, flow_image_data=flow_image_data,
+            use_jit=False if no_jit else None,
+        )
 
+        for layer_i, numpy_paths in enumerate(layers_paths):
             lc = vp.LineCollection()
             for path in numpy_paths:
                 lc.append(path[:, 0] + path[:, 1] * 1.j)
@@ -235,6 +243,54 @@ def vpype_flow_imager(document, layer, filename, flow_image, noise_coeff, n_fiel
 
 
 vpype_flow_imager.help_group = "Plugins"
+
+
+def _draw_layer(args):
+    """ Worker for draw_layers: draw one layer with its own seed """
+    layer_i, img_layer, alpha, layer_seed, kwargs = args
+    logger.info(f"computing layer {layer_i+1}")
+    with tmp_np_seed(layer_seed):
+        return draw_image(img_layer, alpha, **kwargs)
+
+
+def resolve_jobs(jobs, n_layers):
+    """ Number of worker processes: `jobs`, or for None / 0 one per layer,
+    at most the number of CPU cores. """
+    if jobs is None or jobs <= 0:
+        jobs = os.cpu_count() or 1
+    return max(1, min(int(jobs), n_layers))
+
+
+def draw_layers(img_layers, alpha, jobs=1, **kwargs):
+    """ draw_image() for each image layer, possibly in parallel processes.
+
+    A single layer is drawn from the current random state, exactly like a
+    direct draw_image() call. With several layers (CMYK), a seed per layer is
+    first drawn from the current random state and each layer is drawn with its
+    own seed, so the result is the same whether the layers are drawn one after
+    another or in parallel, and whatever `jobs` is.
+    """
+    if len(img_layers) == 1:
+        return [draw_image(img_layers[0], alpha, **kwargs)]
+
+    layer_seeds = np.random.randint(0, 2 ** 31 - 1, size=len(img_layers)).tolist()
+    tasks = [(i, layer, alpha, layer_seed, kwargs)
+             for i, (layer, layer_seed) in enumerate(zip(img_layers, layer_seeds))]
+    n_jobs = resolve_jobs(jobs, len(img_layers))
+    if n_jobs == 1:
+        return [_draw_layer(task) for task in tasks]
+
+    logger.info(f"drawing {len(tasks)} layers in {n_jobs} parallel processes")
+    worker_kwargs = dict(kwargs, show_progress=False)  # per-worker bars would interleave
+    tasks = [(i, layer, alpha, layer_seed, worker_kwargs)
+             for (i, layer, alpha, layer_seed, _) in tasks]
+    with concurrent.futures.ProcessPoolExecutor(max_workers=n_jobs) as pool:
+        futures = [pool.submit(_draw_layer, task) for task in tasks]
+        with tqdm.tqdm(total=len(futures), desc="layers",
+                       disable=not kwargs.get('show_progress', True)) as pbar:
+            for _ in concurrent.futures.as_completed(futures):
+                pbar.update(1)
+        return [f.result() for f in futures]
 
 
 def get_alpha_channel(img):
@@ -362,7 +418,8 @@ def draw_image(gray_img, alpha,
                transparent_val=127, transparent_mask=True,
                field_type='noise',
                edge_field_multiplier=None, dark_field_multiplier=None,
-               searcher_class=None, rotate=0, flow_image_data=None, use_jit=None):
+               searcher_class=None, rotate=0, flow_image_data=None, use_jit=None,
+               show_progress=True):
     logger.debug(f"gray_img.shape: {gray_img.shape}")
     gray = resize_to_max(gray_img, max_img_size)
     scale_to_orig = gray_img.shape[0] / float(gray.shape[0])
@@ -443,7 +500,7 @@ def draw_image(gray_img, alpha,
                                 search_ef=search_ef,
                                 test_frequency=test_frequency,
                                 searcher_class=searcher_class,
-                                use_jit=use_jit)
+                                use_jit=use_jit, show_progress=show_progress)
 
     if transparent_mask:
         paths = mask_paths(paths, data_mask)
@@ -537,7 +594,7 @@ def draw_fields_uniform(fields, d_sep_fn, d_test_fn=None,
                         guide=None,
                         min_length=0, max_length=20,
                         search_ef=50, test_frequency=2,
-                        searcher_class=None, use_jit=None):
+                        searcher_class=None, use_jit=None, show_progress=True):
     """ use_jit: None to use the numba tracer when possible, False to never use it """
     if searcher_class is None:
         searcher_class = GridSearcher
@@ -600,7 +657,7 @@ def draw_fields_uniform(fields, d_sep_fn, d_test_fn=None,
     seed_pos = np.array((W / 2, H / 2))
     seedpoints = [seed_pos]
     seedpoints = deque(seedpoints)
-    pbar = tqdm.tqdm()
+    pbar = tqdm.tqdm(disable=not show_progress)
     try:
         while True:
             # try to find a suitable seedpoint in the queue

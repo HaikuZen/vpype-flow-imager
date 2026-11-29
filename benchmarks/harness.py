@@ -5,7 +5,6 @@ Runs the same pipeline as the `flow_img` command (seeding, CMYK split, per-layer
 numpy paths can be compared against stored references.
 """
 import contextlib
-import functools
 import os
 import sys
 import time
@@ -102,7 +101,10 @@ def stage_timer():
 
         setattr(fi, name, wrapped)
     orig_tqdm = tqdm.tqdm
-    tqdm.tqdm = functools.partial(orig_tqdm, disable=True)
+    def quiet_tqdm(*args, **kwargs):
+        kwargs["disable"] = True
+        return orig_tqdm(*args, **kwargs)
+    tqdm.tqdm = quiet_tqdm
     try:
         yield times
     finally:
@@ -112,9 +114,10 @@ def stage_timer():
 
 
 def run_pipeline(config="noise", image=DEFAULT_IMAGE, max_size=800, seed=42,
-                 searcher="brute", jit=None, **overrides):
+                 searcher="brute", jit=None, jobs=1, **overrides):
     """Run the flow_img pipeline. `jit` is passed to draw_image as use_jit
-    (None: use the numba tracer when possible). Returns (layers, timings) where layers is a
+    (None: use the numba tracer when possible); `jobs` to draw_layers (None: auto).
+    Returns (layers, timings) where layers is a
     list (one per output layer) of lists of (N, 2) path arrays."""
     opts = dict(BASE_OPTIONS)
     opts.update(CONFIGS[config])
@@ -127,31 +130,35 @@ def run_pipeline(config="noise", image=DEFAULT_IMAGE, max_size=800, seed=42,
     if img is None:
         raise FileNotFoundError(image)
 
-    layers = []
+    kwargs = dict(
+        mult=opts["noise_coeff"], n_fields=opts["n_fields"],
+        min_sep=opts["min_sep"], max_sep=opts["max_sep"],
+        min_length=opts["min_length"], max_length=opts["max_length"],
+        max_img_size=max_size, flow_seed=opts["flow_seed"],
+        search_ef=opts["search_ef"],
+        test_frequency=opts["test_frequency"],
+        field_type=opts["field_type"],
+        transparent_val=opts["transparent_val"],
+        transparent_mask=opts["transparent_mask"],
+        edge_field_multiplier=opts["edge_field_multiplier"],
+        dark_field_multiplier=opts["dark_field_multiplier"],
+        searcher_class=searcher_class,
+        rotate=opts["rotate"], flow_image_data=None,
+    )
+    if jit is not None:
+        kwargs["use_jit"] = jit
+
     with stage_timer() as times:
         t0 = time.perf_counter()
         with fi.tmp_np_seed(seed):
             img_layers = fi.split_cmyk(img.copy()) if opts["cmyk"] else [img]
             alpha = fi.get_alpha_channel(img)
-            for img_layer in img_layers:
-                paths = fi.draw_image(
-                    img_layer, alpha,
-                    mult=opts["noise_coeff"], n_fields=opts["n_fields"],
-                    min_sep=opts["min_sep"], max_sep=opts["max_sep"],
-                    min_length=opts["min_length"], max_length=opts["max_length"],
-                    max_img_size=max_size, flow_seed=opts["flow_seed"],
-                    search_ef=opts["search_ef"],
-                    test_frequency=opts["test_frequency"],
-                    field_type=opts["field_type"],
-                    transparent_val=opts["transparent_val"],
-                    transparent_mask=opts["transparent_mask"],
-                    edge_field_multiplier=opts["edge_field_multiplier"],
-                    dark_field_multiplier=opts["dark_field_multiplier"],
-                    searcher_class=searcher_class,
-                    rotate=opts["rotate"], flow_image_data=None,
-                    **({} if jit is None else {"use_jit": jit}),
-                )
-                layers.append([np.asarray(p, dtype=np.float64) for p in paths])
+            if hasattr(fi, "draw_layers"):
+                # stage times only cover work done in this process (jobs=1)
+                raw = fi.draw_layers(img_layers, alpha, jobs=jobs, **kwargs)
+            else:  # code from before draw_layers existed (reference generation)
+                raw = [fi.draw_image(layer, alpha, **kwargs) for layer in img_layers]
+            layers = [[np.asarray(p, dtype=np.float64) for p in paths] for paths in raw]
         total = time.perf_counter() - t0
     timings = dict(times)
     timings["other"] = total - sum(times.values())

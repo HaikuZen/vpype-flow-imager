@@ -28,6 +28,9 @@ def main():
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("-r", "--repeat", type=int, default=1,
                     help="runs per combination; the fastest total is reported")
+    ap.add_argument("-j", "--jobs", type=int, default=1,
+                    help="parallel layer processes (0: auto); stage times only "
+                         "cover the main process")
     ap.add_argument("--json", help="also write results to this JSON file")
     args = ap.parse_args()
 
@@ -36,7 +39,8 @@ def main():
                                   if harness.SEARCHERS.get(s) is not None]
 
     print(f"python {platform.python_version()} | {platform.processor() or platform.machine()}"
-          f" | image={os.path.basename(args.image)} max_size={args.max_size} seed={args.seed}")
+          f" | image={os.path.basename(args.image)} max_size={args.max_size} seed={args.seed}"
+          f" jobs={args.jobs or 'auto'}")
     results = []
     for config in configs:
         for searcher in searchers:
@@ -44,7 +48,7 @@ def main():
             for _ in range(args.repeat):
                 layers, t = harness.run_pipeline(config, image=args.image,
                                                  max_size=args.max_size, seed=args.seed,
-                                                 searcher=searcher)
+                                                 searcher=searcher, jobs=args.jobs or None)
                 if best is None or t["total"] < best[1]["total"]:
                     best = (layers, t)
             layers, t = best

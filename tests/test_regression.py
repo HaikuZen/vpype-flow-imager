@@ -55,3 +55,18 @@ def test_jit_matches_python_other_seed_and_options():
     a, _ = harness.run_pipeline("edge_dark", jit=True, **opts)
     b, _ = harness.run_pipeline("edge_dark", jit=False, **opts)
     assert harness.compare_layers(a, b, atol=0) is None
+
+
+@pytest.mark.parametrize("jobs", [2, 4, None])
+def test_parallel_layers_match_sequential(jobs):
+    expected = harness.load_layers(ref.ref_path("cmyk"))
+    actual, _ = harness.run_pipeline("cmyk", max_size=ref.REF_MAX_SIZE, seed=ref.REF_SEED,
+                                     searcher="grid", jobs=jobs)
+    diff = harness.compare_layers(actual, expected, atol=0)
+    assert diff is None, diff
+
+
+def test_single_layer_ignores_jobs():
+    a, _ = harness.run_pipeline("noise", max_size=100, seed=3, searcher="grid", jobs=4)
+    b, _ = harness.run_pipeline("noise", max_size=100, seed=3, searcher="grid", jobs=1)
+    assert harness.compare_layers(a, b, atol=0) is None

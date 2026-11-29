@@ -19,9 +19,10 @@ def ref_path(config):
     return os.path.join(REF_DIR, f"ref_{config}.npz")
 
 
-def main():
+def main(configs=None):
+    """Regenerate the given configs (default: all). Usage: make_reference.py [config ...]"""
     os.makedirs(REF_DIR, exist_ok=True)
-    for config in harness.CONFIGS:
+    for config in configs or harness.CONFIGS:
         layers, t = harness.run_pipeline(config, max_size=REF_MAX_SIZE, seed=REF_SEED,
                                          searcher="brute")
         harness.save_layers(ref_path(config), layers,
@@ -32,4 +33,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    main(sys.argv[1:])

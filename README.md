@@ -86,10 +86,17 @@ Options:
   --no_jit                        Do not use the numba-compiled tracer even if
                                   numba is installed (the result is the same,
                                   just slower)  [default: False]
+  -j, --jobs NUMBER               Number of layers (with --cmyk) to draw in
+                                  parallel processes; 0 for one per layer, at
+                                  most the number of CPU cores. Starting a
+                                  process takes a moment, so this only pays off
+                                  for large images. The result is the same for
+                                  any value.  [default: 1]
   --cmyk                          Split image to CMYK and process each channel
                                   separately.  The results are in
                                   consecutively numbered layers, starting from
-                                  `layer`.  [default: False]
+                                  `layer`.  See --jobs to draw the channels in
+                                  parallel.  [default: False]
   --rotate DEGREES                rotate the flow field  [default: 0]
   -l, --layer LAYER               Target layer or 'new'.  When CMYK enabled,
                                   this indicates the first (cyan) layer.
@@ -155,7 +162,7 @@ Starting from the most interesting / useful:
 * `min_sep`, `max_sep` - Control the flowline density (separation between flowlines)
 * `min_length`, `max_length` - Control the flowline length.  (setting `min_length > 0` breaks the flowline density constraints)
 * `field_type` - Set to `noise` (default) to get opensimplex noise flow field, set to `curl_noise` to get curly flow field.
-* `cmyk` - convert the input RGB image into CMYK and output four layers.
+* `cmyk` - convert the input RGB image into CMYK and output four layers.  Each layer is drawn with its own seed derived from `seed`, so `--jobs` (drawing the layers in parallel processes) does not change the result.  (Since version 1.1; earlier versions drew the layers from one shared random stream, so same-seed CMYK drawings differ from those versions.)
 * `rotate` - Rotate the flow field. Useful if you want to achieve cross-hatching (example: `vpype flow_img -fs 42 examples/coffee.jpg flow_img -fs 42 --rotate 90 examples/coffee.jpg show`)
 * `n_fields` - Number of rotated copies of the flow field (default: 1). For example, try out 3, 4, or 6 to get triangular, rectangular, or hexagonal patterns.
 * `edge_field_multiplier` - When set to a number (try 1 first), the input image is processed to detect edges. A new flow field, that follows the edges is then calculated and merged with the noise field based on the distance to the image edge and this `edge_field_multiplier`, i.e. the resulting flow follows image edges when close to them and the noise field when far from edges.
