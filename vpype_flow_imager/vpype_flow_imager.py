@@ -376,10 +376,12 @@ def gen_edge_flow_field(H, W, intensities):
     field = normalize_flow_field(field)
     field[variable_mask, :] = 0
 
+    # copyto(where=) is the same as field[mask, :] = new_field[mask, :], ~15x faster
+    where = variable_mask[:, :, np.newaxis]
     for i in range(35):
         k_sz = 15
         new_field = cv2.blur(field, (k_sz, k_sz))
-        field[variable_mask, :] = new_field[variable_mask, :]
+        np.copyto(field, new_field, where=where)
 
     weights = distance_transform_edt(edges == 0)
     weights = weights[:, :, np.newaxis].astype(np.float32)
@@ -658,6 +660,14 @@ def draw_fields_uniform(fields, d_sep_fn, d_test_fn=None,
     seedpoints = [seed_pos]
     seedpoints = deque(seedpoints)
     pbar = tqdm.tqdm(disable=not show_progress)
+    if tracer is not None:
+        try:
+            _draw_loop_jit(fields, d_sep_fn.pixel_map.img, seed_pos, searcher, tracer,
+                           seedpoints_per_path, paths, pbar)
+        except KeyboardInterrupt:
+            pass
+        pbar.close()
+        return paths
     try:
         while True:
             # try to find a suitable seedpoint in the queue
@@ -714,6 +724,27 @@ def draw_fields_uniform(fields, d_sep_fn, d_test_fn=None,
 
     pbar.close()
     return paths
+
+
+def _draw_loop_jit(fields, d_sep_img, seed_pos, searcher, tracer, seedpoints_per_path,
+                   paths, pbar):
+    """The seed loop of draw_fields_uniform with compiled seed handling. Consumes
+    the random stream in the same order, so the output is identical."""
+    seeder = jit.JitSeeder(d_sep_img, searcher, seedpoints_per_path)
+    seeder.push(seed_pos)
+    while True:
+        seed_pos = seeder.pop_valid()
+        if seed_pos is None:
+            break
+        np.random.randint(len(fields))  # see the Python loop
+        selector = MemorySelector(fields)
+        path = tracer.trace(seed_pos, selector)
+        if len(path) <= 2:
+            continue
+        searcher.add_points(path)
+        paths.append(path)
+        seeder.add_path_seeds(path)
+        pbar.update(1)
 
 
 class MemorySelector():

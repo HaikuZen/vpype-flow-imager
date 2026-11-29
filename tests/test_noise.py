@@ -2,6 +2,7 @@
 import numpy as np
 import pytest
 
+from vpype_flow_imager import noise as noise_mod
 from vpype_flow_imager import vpype_flow_imager as fi
 from vpype_flow_imager.noise import make_perm, noise2, noise2_grid
 
@@ -76,3 +77,11 @@ def test_field_generators_unchanged(new, old, kwargs):
     # correctly-rounded `x * x` NumPy uses, so normalised vectors may differ by ~1e-16.
     np.testing.assert_allclose(actual, expected, rtol=0, atol=1e-15)
     assert rng_after_new == rng_after_old  # same amount of global RNG consumed
+
+
+@pytest.mark.skipif(not noise_mod.HAVE_NUMBA, reason="numba not installed")
+@pytest.mark.parametrize("seed,mult", [(1, 0.001), (12345, 0.01), (9393930, 0.37), (7, 3.3)])
+def test_jit_noise_grid_matches_numpy(seed, mult):
+    a = noise_mod.noise2_grid(seed, 97, 131, mult, use_jit=False)
+    b = noise_mod.noise2_grid(seed, 97, 131, mult, use_jit=True)
+    assert np.array_equal(a, b)

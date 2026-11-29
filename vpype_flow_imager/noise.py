@@ -128,9 +128,98 @@ def noise2(perm, x, y):
     return value / NORM_CONSTANT2
 
 
-def noise2_grid(seed, H, W, mult):
-    """Noise sampled at (mult * x, mult * y) for x < W, y < H, shape (H, W)."""
+def noise2_grid(seed, H, W, mult, use_jit=None):
+    """Noise sampled at (mult * x, mult * y) for x < W, y < H, shape (H, W).
+    Uses the numba kernel when available (bit-identical), unless use_jit=False."""
     perm = make_perm(seed)
     xs = mult * np.arange(W)
     ys = mult * np.arange(H)
+    if use_jit is None:
+        use_jit = HAVE_NUMBA
+    if use_jit:
+        out = np.empty((H, W), dtype=np.float64)
+        _noise2_grid_jit(perm, np.ascontiguousarray(xs, dtype=np.float64),
+                         np.ascontiguousarray(ys, dtype=np.float64), out)
+        return out
     return noise2(perm, xs[np.newaxis, :], ys[:, np.newaxis])
+
+
+try:
+    from numba import njit
+    HAVE_NUMBA = True
+except ImportError:  # pragma: no cover - depends on the environment
+    HAVE_NUMBA = False
+
+
+if HAVE_NUMBA:
+
+    @njit(cache=True, inline="always")
+    def _contribution_s(perm, xsb, ysb, dx, dy):
+        attn = 2 - dx * dx - dy * dy
+        if not attn > 0:
+            return 0.0
+        attn = attn * attn
+        index = perm[(perm[xsb & 0xFF] + ysb) & 0xFF] & 0x0E
+        ext = GRADIENTS2[index] * dx + GRADIENTS2[index + 1] * dy
+        return attn * attn * ext
+
+    @njit(cache=True)
+    def _noise2_grid_jit(perm, xs_in, ys_in, out):
+        """noise2() per pixel, with the same operations in the same order."""
+        S = SQUISH_CONSTANT2
+        for r in range(ys_in.shape[0]):
+            y = ys_in[r]
+            for c in range(xs_in.shape[0]):
+                x = xs_in[c]
+                stretch_offset = (x + y) * STRETCH_CONSTANT2
+                xs = x + stretch_offset
+                ys = y + stretch_offset
+                xsb_f = np.floor(xs)
+                ysb_f = np.floor(ys)
+                xsb = np.int64(xsb_f)
+                ysb = np.int64(ysb_f)
+                squish_offset = (xsb_f + ysb_f) * S
+                xb = xsb_f + squish_offset
+                yb = ysb_f + squish_offset
+                xins = xs - xsb_f
+                yins = ys - ysb_f
+                in_sum = xins + yins
+                dx0 = x - xb
+                dy0 = y - yb
+
+                value = 0 + _contribution_s(perm, xsb + 1, ysb + 0,
+                                            dx0 - 1 - S, dy0 - 0 - S)
+                value = value + _contribution_s(perm, xsb + 0, ysb + 1,
+                                                dx0 - 0 - S, dy0 - 1 - S)
+                x_gt_y = xins > yins
+                if in_sum <= 1:
+                    zins = 1 - in_sum
+                    if (zins > xins) or (zins > yins):
+                        if x_gt_y:
+                            xsv, ysv, dxe, dye = xsb + 1, ysb - 1, dx0 - 1, dy0 + 1
+                        else:
+                            xsv, ysv, dxe, dye = xsb - 1, ysb + 1, dx0 + 1, dy0 - 1
+                    else:
+                        xsv, ysv = xsb + 1, ysb + 1
+                        dxe = dx0 - 1 - 2 * S
+                        dye = dy0 - 1 - 2 * S
+                    xb0, yb0, dxb, dyb = xsb, ysb, dx0, dy0
+                else:
+                    zins = 2 - in_sum
+                    if (zins < xins) or (zins < yins):
+                        if x_gt_y:
+                            xsv, ysv = xsb + 2, ysb + 0
+                            dxe = dx0 - 2 - 2 * S
+                            dye = dy0 + 0 - 2 * S
+                        else:
+                            xsv, ysv = xsb + 0, ysb + 2
+                            dxe = dx0 + 0 - 2 * S
+                            dye = dy0 - 2 - 2 * S
+                    else:
+                        xsv, ysv, dxe, dye = xsb, ysb, dx0, dy0
+                    xb0, yb0 = xsb + 1, ysb + 1
+                    dxb = dx0 - 1 - 2 * S
+                    dyb = dy0 - 1 - 2 * S
+                value = value + _contribution_s(perm, xb0, yb0, dxb, dyb)
+                value = value + _contribution_s(perm, xsv, ysv, dxe, dye)
+                out[r, c] = value / NORM_CONSTANT2

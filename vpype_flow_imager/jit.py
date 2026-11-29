@@ -298,3 +298,155 @@ def make_grid_kernels():
     if not AVAILABLE:
         return None
     return _grid_nearest_d2, _grid_add_points
+
+
+if AVAILABLE:
+
+    @njit(cache=True)
+    def _next_seed(stack, top, dsep, gx, gy, max_count, cell, outside, n_outside):
+        """Pop seeds off stack[:top] until one is inside the image and not
+        within d_sep of an existing line (the seed loop of draw_fields_uniform).
+        Returns its index (the new stack size), or -1 when the stack runs out."""
+        H, W = dsep.shape
+        while top > 0:
+            top -= 1
+            x = stack[top, 0]
+            y = stack[top, 1]
+            rx = np.rint(x)
+            ry = np.rint(y)
+            if not (0 <= rx < W and 0 <= ry < H):
+                continue
+            d_sep = _dsep_at(dsep, x, y)
+            dist = math.sqrt(_grid_nearest_d2(gx, gy, max_count, cell, outside,
+                                              n_outside, x, y, d_sep))
+            if dist < d_sep:
+                continue
+            return top
+        return -1
+
+    @njit(cache=True)
+    def _norm_2vec(dx, dy, powf):
+        # norm_2vec: NumPy float64 scalar `** 2` is C pow()
+        return math.sqrt(powf(dx, 2.0) + powf(dy, 2.0))
+
+    @njit(cache=True)
+    def _gen_seeds(path, dsep, n_seedpoints, mask, out, powf):
+        """generate_seedpoints(path, ...) written into out; returns the count."""
+        n = path.shape[0]
+        margin = 1.1
+        eps = 1e-10
+        # set(np.round(np.linspace(0, n - 1, n_seedpoints)))
+        mask[:n] = False
+        if n_seedpoints == 1:
+            mask[0] = True
+        elif n_seedpoints > 1:
+            step = (n - 1) / (n_seedpoints - 1)
+            for i in range(n_seedpoints - 1):
+                mask[int(np.rint(float(i) * step))] = True
+            mask[n - 1] = True
+
+        cx = path[0, 0]
+        cy = path[0, 1]
+        dx = path[1, 0] - cx
+        dy = path[1, 1] - cy
+        nrm = _norm_2vec(dx, dy, powf)
+        if eps > nrm:
+            nrm = eps
+        dx /= nrm
+        dy /= nrm
+        nx_ = dy
+        ny_ = -dx
+        md = margin * _dsep_at(dsep, cx, cy)
+        out[0, 0] = cx + md * nx_
+        out[0, 1] = cy + md * ny_
+        out[1, 0] = cx - md * nx_
+        out[1, 1] = cy - md * ny_
+        out[2, 0] = cx - md * dx
+        out[2, 1] = cy - md * dy
+        out[3, 0] = cx - md * dx + md * nx_
+        out[3, 1] = cy - md * dy + md * ny_
+        out[4, 0] = cx - md * dx - md * nx_
+        out[4, 1] = cy - md * dy - md * ny_
+        k = 5
+        for i in range(1, n):
+            if not mask[i]:
+                continue
+            lx = cx
+            ly = cy
+            cx = path[i, 0]
+            cy = path[i, 1]
+            dx = cx - lx
+            dy = cy - ly
+            nrm = _norm_2vec(dx, dy, powf)
+            if eps > nrm:
+                nrm = eps
+            dx /= nrm
+            dy /= nrm
+            nx_ = dy
+            ny_ = -dx
+            md = margin * _dsep_at(dsep, cx, cy)
+            out[k, 0] = cx + md * nx_
+            out[k, 1] = cy + md * ny_
+            out[k + 1, 0] = cx - md * nx_
+            out[k + 1, 1] = cy - md * ny_
+            k += 2
+        md = margin * _dsep_at(dsep, cx, cy)
+        out[k, 0] = cx + md * dx
+        out[k, 1] = cy + md * dy
+        out[k + 1, 0] = cx + md * dx + md * nx_
+        out[k + 1, 1] = cy + md * dy + md * ny_
+        out[k + 2, 0] = cx + md * dx - md * nx_
+        out[k + 2, 1] = cy + md * dy - md * ny_
+        return k + 3
+
+    @njit(cache=True)
+    def _push_seeds(stack, top, seeds, order):
+        for j in range(order.shape[0]):
+            stack[top + j, 0] = seeds[order[j], 0]
+            stack[top + j, 1] = seeds[order[j], 1]
+        return top + order.shape[0]
+
+
+class JitSeeder:
+    """The seed queue of draw_fields_uniform (a LIFO stack) with compiled seed
+    generation and filtering. The shuffle still uses np.random in Python."""
+
+    def __init__(self, dsep, grid, n_seedpoints):
+        self.dsep = np.ascontiguousarray(dsep, dtype=np.float64)
+        self.grid = grid
+        self.n_seedpoints = int(n_seedpoints)
+        self.stack = np.zeros((4096, 2))
+        self.top = 0
+        self.mask = np.zeros(2 * MAX_PATH + 2, dtype=np.bool_)
+        self.seeds = np.zeros((2 * max(self.n_seedpoints, 1) + 8, 2))
+
+    def push(self, pos):
+        self._reserve(1)
+        self.stack[self.top] = pos
+        self.top += 1
+
+    def _reserve(self, n):
+        if self.top + n > len(self.stack):
+            grown = np.zeros((max(2 * len(self.stack), self.top + n), 2))
+            grown[:self.top] = self.stack[:self.top]
+            self.stack = grown
+
+    def pop_valid(self):
+        """The next usable seed as an (x, y) array, or None when there are none."""
+        g = self.grid
+        i = _next_seed(self.stack, self.top, self.dsep, g.xs, g.ys, g.max_count,
+                       g.cell, g.outside_arr, len(g.outside))
+        if i < 0:
+            self.top = 0
+            return None
+        self.top = i
+        return self.stack[i].copy()
+
+    def add_path_seeds(self, path):
+        if len(path) > len(self.mask):
+            self.mask = np.zeros(len(path), dtype=np.bool_)
+        k = _gen_seeds(path, self.dsep, self.n_seedpoints, self.mask, self.seeds, C_POW)
+        order = np.arange(k)
+        np.random.shuffle(order)
+        self._reserve(k)
+        self.top = _push_seeds(self.stack, self.top, self.seeds, order)
