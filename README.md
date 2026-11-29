@@ -200,6 +200,14 @@ Install from a clone in editable mode, with the test dependencies:
 $ pip install -e '.[all,test]'
 ```
 
+Or, with [uv](https://docs.astral.sh/uv/), create a project-local environment (`.venv`, uv downloads the Python version if needed):
+```bash
+$ uv venv --python 3.12
+$ uv pip install -e '.[all,test]'
+```
+Then either activate it (`source .venv/bin/activate`, or `.venv\Scripts\activate` on Windows) or prefix commands with `uv run`, e.g. `uv run pytest tests` or `uv run vpype flow_img examples/coffee.jpg show`.
+If `hnswlib` fails to build (it needs a C++ compiler), install `'.[fast,test]'` instead; it is only needed for `--hnsw_searcher`.
+
 Run the tests:
 ```bash
 $ pytest tests
