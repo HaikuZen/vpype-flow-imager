@@ -58,7 +58,8 @@ Options:
   --max_size LENGTH               The input image will be rescaled to have
                                   sides at most max_size px  [default: 800]
   -ef, --search_ef INTEGER        HNSWlib search ef (higher -> more accurate,
-                                  but slower)  [default: 50]
+                                  but slower). Only used with --hnsw_searcher
+                                  [default: 50]
   -s, --seed INTEGER              PRNG seed (overriding vpype seed)
   -fs, --flow_seed INTEGER        Flow field PRNG seed (overriding the main
                                   `--seed`)
@@ -75,9 +76,13 @@ Options:
                                   flow along image edges
   -dfm, --dark_field_multiplier FLOAT
                                   flow swirling around dark image areas
-  -kdt, --kdtree_searcher         Use exact nearest neighbor search with
-                                  kdtree (slower, but more precise)  [default:
-                                  False]
+  -kdt, --kdtree_searcher         Use the pure-Python kd-tree nearest neighbor
+                                  search (exact, but much slower than the
+                                  default grid searcher)  [default: False]
+  -hnsw, --hnsw_searcher          Use approximate nearest neighbor search with
+                                  hnswlib (the default before version 1.1; use
+                                  it to reproduce drawings made with older
+                                  versions)  [default: False]
   --cmyk                          Split image to CMYK and process each channel
                                   separately.  The results are in
                                   consecutively numbered layers, starting from
@@ -90,8 +95,9 @@ Options:
 ```
 
 
-You will need a C++ compiler before running the default flow imager installation. One way of getting the compiler on Windows is installing Visual Studio with C++ package ([tutorial](https://docs.microsoft.com/en-us/cpp/build/vscpp-step-0-installation?view=msvc-160)).
-If the installation fails on some things related to "hnswlib", you can use the fallback installation, removing the `[all]` from the installation command, e.g.:
+The `[all]` extra installs `hnswlib`, which is only needed for the optional `--hnsw_searcher`; the default searcher needs no extra packages.
+Installing `hnswlib` needs a C++ compiler. One way of getting the compiler on Windows is installing Visual Studio with C++ package ([tutorial](https://docs.microsoft.com/en-us/cpp/build/vscpp-step-0-installation?view=msvc-160)).
+If the installation fails on some things related to "hnswlib", simply remove the `[all]` from the installation command, e.g.:
 ```bash
 $ pipx inject vpype git+https://github.com/serycjon/vpype-flow-imager
 ```
@@ -149,7 +155,7 @@ Starting from the most interesting / useful:
 * `edge_field_multiplier` - When set to a number (try 1 first), the input image is processed to detect edges. A new flow field, that follows the edges is then calculated and merged with the noise field based on the distance to the image edge and this `edge_field_multiplier`, i.e. the resulting flow follows image edges when close to them and the noise field when far from edges.
 * `dark_field_multiplier` - Similarly, when you set `dark_field_multiplier` (again, try 1), a new flow field is constructed. This one curls in dark image areas and gets added to the other flows, weighted by darkness and the `dark_field_multiplier`.  You can combine both `edge_field_multiplier` and `dark_field_multiplier` at the same time.
 * `seed`, `flow_seed` - Set `seed` to a number to get reproducible results. Set `flow_seed` to a number to get reproducible flow field (but the resulting flowlines are still pseudorandom).
-* `kdtree_searcher` - use exact nearest neighbor search.  This gets rid of occasional dark clumps, but the computation is much slower.
+* Nearest neighbor search - the flowline separation test uses an exact grid-based search by default.  `hnsw_searcher` switches to the approximate hnswlib search that was the default before version 1.1: it is slower and causes occasional dark clumps, but reproduces drawings made with older versions for the same seed.  `kdtree_searcher` gives the same (exact) result as the default, just much slower.
 * `transparent_val` - Transparent pixels (from e.g. RGBA png image) get replaced by this 0-255 intensity (default 127). The transparent image parts always use the noise field (either `noise` or `curl_noise`) without image-controlled fields (`edge_field`, `dark_field`).  This can be used to obtain contrasting background.
 
 (feel free to create a pull request with better documentation)

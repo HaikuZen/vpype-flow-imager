@@ -63,7 +63,7 @@ class BruteForceSearcher:
         self.pts[self.n] = np.asarray(point, dtype=np.float64).reshape(2)
         self.n += 1
 
-    def get_nearest(self, query):
+    def get_nearest(self, query, max_dist=None):  # the hint is ignored: always exact
         q = np.asarray(query, dtype=np.float64).reshape(2)
         d2 = np.sum((self.pts[:self.n] - q) ** 2, axis=1)
         i = int(np.argmin(d2))

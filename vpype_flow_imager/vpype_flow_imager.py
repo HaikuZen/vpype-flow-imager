@@ -25,6 +25,8 @@ except ImportError:
 import contextlib
 from .kdtree import KDTSearcher
 from .noise import noise2_grid
+from .searchers import GridSearcher, BruteForceSearcher  # noqa: F401
+import functools
 from PIL import Image
 
 import click
@@ -102,7 +104,8 @@ eps = 1e-10
     "-ef",
     default=50,
     type=vpype_cli.IntegerType(),
-    help="HNSWlib search ef (higher -> more accurate, but slower)",
+    help="HNSWlib search ef (higher -> more accurate, but slower). "
+         "Only used with --hnsw_searcher",
 )
 @click.option(
     "-s", "--seed", type=vpype_cli.IntegerType(), help="PRNG seed (overriding vpype seed)"
@@ -133,7 +136,12 @@ eps = 1e-10
     help="flow swirling around dark image areas")
 @click.option(
     "-kdt", "--kdtree_searcher", is_flag=True,
-    help="Use exact nearest neighbor search with kdtree (slower, but more precise)")
+    help="Use the pure-Python kd-tree nearest neighbor search (exact, but much slower "
+         "than the default grid searcher)")
+@click.option(
+    "-hnsw", "--hnsw_searcher", is_flag=True,
+    help="Use approximate nearest neighbor search with hnswlib (the default before "
+         "version 1.1; use it to reproduce drawings made with older versions)")
 @click.option(
     "--cmyk", is_flag=True,
     help="Split image to CMYK and process each channel separately.  The results are in consecutively numbered layers, starting from `layer`.")
@@ -155,7 +163,7 @@ def vpype_flow_imager(document, layer, filename, flow_image, noise_coeff, n_fiel
                       test_frequency,
                       field_type, transparent_val, transparent_mask,
                       edge_field_multiplier, dark_field_multiplier,
-                      kdtree_searcher,
+                      kdtree_searcher, hnsw_searcher,
                       cmyk, rotate):
     """
     Generate flowline representation from an image.
@@ -163,14 +171,18 @@ def vpype_flow_imager(document, layer, filename, flow_image, noise_coeff, n_fiel
     The generated flowlines are in the coordinates of the input image,
     resized to have dimensions at most `--max_size` pixels.
     """
+    if kdtree_searcher and hnsw_searcher:
+        raise click.UsageError("--kdtree_searcher and --hnsw_searcher are mutually exclusive")
     if kdtree_searcher:
         searcher_class = KDTSearcher
-    else:
+    elif hnsw_searcher:
         if hnswlib is None:
-            logger.warning("Could not import hnswlib, falling back to KD-tree searcher.  Make sure to install with vpype-flow-imager[all], if you want to use the default HNSWlib searcher.")
-            searcher_class = KDTSearcher
-        else:
-            searcher_class = HNSWSearcher
+            raise click.UsageError(
+                "--hnsw_searcher needs hnswlib; install it with "
+                "`pip install vpype-flow-imager[all]`")
+        searcher_class = HNSWSearcher
+    else:
+        searcher_class = GridSearcher
     target_layer = vpype_cli.single_to_layer_id(layer, document)
     img = cv2.imread(filename, cv2.IMREAD_UNCHANGED)
     logger.debug(f"original img.shape: {img.shape}")
@@ -494,6 +506,14 @@ def draw_fields_uniform(fields, d_sep_fn, d_test_fn=None,
 
     H, W = fields[0].shape[:2]
 
+    if searcher_class is None:
+        searcher_class = GridSearcher
+    if getattr(searcher_class, 'needs_bounds', False):
+        path_searcher_class = searcher_class.path_searcher_class
+        searcher_class = functools.partial(searcher_class, width=W, height=H)
+    else:
+        path_searcher_class = searcher_class
+
     def should_stop(new_pos, searcher, path, d_sep_fn):
         if path.line_length < min_length:
             return False
@@ -501,10 +521,9 @@ def draw_fields_uniform(fields, d_sep_fn, d_test_fn=None,
         if not inside(np.round(new_pos), H, W):
             return True
         if searcher is not None:
-            point = new_pos.copy()
-            nearest = searcher.get_nearest(point)
-            dist, pt = nearest
-            if dist < d_sep_fn(new_pos):
+            d_sep = d_sep_fn(new_pos)
+            dist, _ = searcher.get_nearest(new_pos, max_dist=d_sep)
+            if dist < d_sep:
                 return True
 
         if path.line_length > max_length:
@@ -534,8 +553,9 @@ def draw_fields_uniform(fields, d_sep_fn, d_test_fn=None,
                     if not inside(np.round(seed_pos), H, W):
                         continue
 
-                    dist, _ = searcher.get_nearest(seed_pos)
-                    if dist < d_sep_fn(seed_pos):
+                    d_sep = d_sep_fn(seed_pos)
+                    dist, _ = searcher.get_nearest(seed_pos, max_dist=d_sep)
+                    if dist < d_sep:
                         continue
 
                     break
@@ -573,7 +593,7 @@ def draw_fields_uniform(fields, d_sep_fn, d_test_fn=None,
                                       searcher,
                                       d_test_fn, d_sep_fn,
                                       should_stop_fn=should_stop,
-                                      searcher_class=searcher_class)
+                                      searcher_class=path_searcher_class)
             if len(path) <= 2:
                 # nothing found
                 # logging.debug('streamline ended immediately')
@@ -622,8 +642,9 @@ def compute_streamline(field_getter, seed_pos, searcher, d_test_fn, d_sep_fn,
             stop_tracking = True
 
         # prevent soft looping
-        nearest_dist, _ = self_searcher.get_nearest(new_pos)
-        if nearest_dist < d_sep_fn(pos):
+        d_sep = d_sep_fn(pos)
+        nearest_dist, _ = self_searcher.get_nearest(new_pos, max_dist=d_sep)
+        if nearest_dist < d_sep:
             stop_tracking = True
         lookback = 15
         if len(path) >= 2 * lookback:
@@ -750,7 +771,7 @@ class HNSWSearcher:
         logger.debug(f"self.index.element_count: {self.index.element_count}")
         self.index.set_ef(self.search_ef)
 
-    def get_nearest(self, query):
+    def get_nearest(self, query, max_dist=None):
         to_query = np.array(query).reshape(1, 2)
         labels, distances_sq = self.index.knn_query(to_query, k=1)
         distances = np.sqrt(distances_sq)

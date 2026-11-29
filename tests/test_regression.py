@@ -12,7 +12,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 import harness  # noqa: E402
 import make_reference as ref  # noqa: E402
 
-EXACT_SEARCHERS = [s for s in ("brute", "grid") if harness.SEARCHERS.get(s) is not None]
+EXACT_SEARCHERS = [s for s in ("brute", "grid", "kdt")
+                   if harness.SEARCHERS.get(s) is not None]
 
 
 @pytest.mark.parametrize("searcher", EXACT_SEARCHERS)
@@ -25,7 +26,7 @@ def test_matches_reference(config, searcher):
     assert diff is None, diff
 
 
-@pytest.mark.parametrize("searcher", [s for s in ("kdt", "hnsw")
+@pytest.mark.parametrize("searcher", [s for s in ("hnsw",)
                                       if harness.SEARCHERS.get(s) is not None])
 def test_approximate_searchers_run(searcher):
     layers, _ = harness.run_pipeline("noise", max_size=ref.REF_MAX_SIZE, seed=ref.REF_SEED,
