@@ -27,6 +27,7 @@ from .kdtree import KDTSearcher
 from .noise import noise2_grid
 from .searchers import GridSearcher, BruteForceSearcher  # noqa: F401
 import functools
+import math
 from PIL import Image
 
 import click
@@ -416,11 +417,16 @@ def draw_image(gray_img, alpha,
 
     guide = gray
 
+    # The separation only depends on the guide pixel value, so evaluate the formula
+    # once per distinct value (with the same scalar arithmetic as a per-pixel
+    # evaluation, to keep results bit-identical) and look it up per point.
+    values, inverse = np.unique(guide, return_inverse=True)
+    d_sep_values = np.array([remap((v / 255) ** 2, 0, 1, min_sep, max_sep)
+                             for v in values], dtype=np.float64)
+    d_sep_map = PixelMap(d_sep_values[inverse.reshape(guide.shape)])
+
     def d_sep_fn(pos):
-        x, y = fit_inside(np.round(pos), guide)
-        val = guide[int(y), int(x)] / 255
-        val = val**2
-        return remap(val, 0, 1, min_sep, max_sep)
+        return d_sep_map.at(pos[0], pos[1])
 
     logger.info('Drawing flowlines')
     paths = draw_fields_uniform(fields, d_sep_fn,
@@ -443,28 +449,46 @@ def mask_paths(paths, fg_mask):
     logger.debug(f"fg_mask.size: {fg_mask.size}")
     masked_paths = []
     for path in paths:
-        current_path = []
-        for i in range(len(path)):
-            pt = path[i, :]
-            x, y = fit_inside(np.round(pt), fg_mask)
-            mask_val = fg_mask[int(y), int(x)]
-            pt_on_fg = mask_val > 0
-
-            if not pt_on_fg:
-                if len(current_path) >= 2:
-                    masked_paths.append(np.array(current_path))
-                current_path = []
-            else:
-                current_path.append(pt)
-        if len(current_path) >= 2:
-            masked_paths.append(np.array(current_path))
+        xy = fit_inside(np.round(path), fg_mask).astype(np.int64)
+        on_fg = fg_mask[xy[:, 1], xy[:, 0]] > 0
+        # split into runs of consecutive foreground points, keep runs of >= 2
+        padded = np.concatenate(([False], on_fg, [False]))
+        changes = np.flatnonzero(padded[1:] != padded[:-1])
+        for start, end in zip(changes[::2], changes[1::2]):
+            if end - start >= 2:
+                masked_paths.append(path[start:end].copy())
     return masked_paths
+
+
+def _round_clamp(v, size):
+    """Round half to even (like np.round) and clamp to [0, size - 1]."""
+    i = round(float(v))
+    if i < 0:
+        return 0
+    if i >= size:
+        return size - 1
+    return i
+
+
+class PixelMap:
+    """Nearest-pixel lookup into a 2D float image at float (x, y) positions,
+    returning plain Python floats (much cheaper than NumPy scalar indexing)."""
+
+    def __init__(self, img):
+        self.img = np.ascontiguousarray(img, dtype=np.float64)
+        self.H, self.W = self.img.shape[:2]
+        self._flat = memoryview(self.img.reshape(-1))
+
+    def at(self, x, y):
+        return self._flat[_round_clamp(y, self.H) * self.W + _round_clamp(x, self.W)]
 
 
 class VectorField():
     def __init__(self, field_array):
-        self.field = field_array
+        self.field = np.ascontiguousarray(field_array, dtype=np.float64)
         self.shape = self.field.shape
+        self.H, self.W = self.shape[:2]
+        self._flat = memoryview(self.field.reshape(-1))
 
     def __getitem__(self, pos):
         ''' pos should be (x, y) '''
@@ -472,6 +496,12 @@ class VectorField():
         round_pos = fit_inside(round_pos, self.field)
 
         return self.field[round_pos[1], round_pos[0], :]
+
+    def at(self, x, y):
+        ''' field vector at the pixel nearest to (x, y), as two Python floats '''
+        i = 2 * (_round_clamp(y, self.H) * self.W + _round_clamp(x, self.W))
+        f = self._flat
+        return f[i], f[i + 1]
 
 
 def rotate_field(field, degrees):
@@ -518,7 +548,7 @@ def draw_fields_uniform(fields, d_sep_fn, d_test_fn=None,
         if path.line_length < min_length:
             return False
 
-        if not inside(np.round(new_pos), H, W):
+        if not inside_rounded(new_pos, H, W):
             return True
         if searcher is not None:
             d_sep = d_sep_fn(new_pos)
@@ -550,7 +580,7 @@ def draw_fields_uniform(fields, d_sep_fn, d_test_fn=None,
             try:
                 while True:
                     seed_pos = seedpoints.pop()
-                    if not inside(np.round(seed_pos), H, W):
+                    if not inside_rounded(seed_pos, H, W):
                         continue
 
                     d_sep = d_sep_fn(seed_pos)
@@ -623,19 +653,32 @@ def inside(xy_pt, H, W):
             xy_pt[1] < H)
 
 
+def inside_rounded(xy_pt, H, W):
+    """ Same as inside(np.round(xy_pt), H, W), on scalars """
+    x = round(float(xy_pt[0]))
+    y = round(float(xy_pt[1]))
+    return 0 <= x < W and 0 <= y < H
+
+
 def compute_streamline(field_getter, seed_pos, searcher, d_test_fn, d_sep_fn,
                        should_stop_fn, searcher_class):
+    # Positions are (x, y) tuples of Python floats: NumPy calls on 2-element
+    # arrays cost far more than the arithmetic. The operations (and their order)
+    # are the same as in the array version, so the results are identical.
     direction_sign = 1  # first go with the field
-    pos = seed_pos.copy()
+    seed_pos = (float(seed_pos[0]), float(seed_pos[1]))
+    pos = seed_pos
     paths = []
     path = LinePath()
-    path.append(pos.copy())
+    path.append(pos)
     stop_tracking = False
     self_searcher = searcher_class([(-20, -20)])
     while True:
         field = field_getter(path.line_length, direction_sign)
-        rk_force = runge_kutta(field, pos, d_test_fn(pos)) * direction_sign
-        new_pos = pos + d_test_fn(pos) * rk_force
+        h = d_test_fn(pos)
+        rk_x, rk_y = runge_kutta_xy(field, pos[0], pos[1], h)
+        new_pos = (pos[0] + h * (rk_x * direction_sign),
+                   pos[1] + h * (rk_y * direction_sign))
 
         # test validity
         if should_stop_fn(new_pos, searcher, path, d_sep_fn):
@@ -655,16 +698,16 @@ def compute_streamline(field_getter, seed_pos, searcher, d_test_fn, d_sep_fn,
             stop_tracking = True
 
         if not stop_tracking:
-            path.append(new_pos.copy())
+            path.append(new_pos)
 
         if stop_tracking:
             paths.append(path.data)
             if direction_sign == 1:
                 # go to the other side from the seed
                 direction_sign = -1
-                pos = seed_pos.copy()
+                pos = seed_pos
                 path = LinePath()
-                path.append(pos.copy())
+                path.append(pos)
                 # self_searcher = searcher([(-20, -20)])
                 stop_tracking = False
             else:
@@ -674,7 +717,7 @@ def compute_streamline(field_getter, seed_pos, searcher, d_test_fn, d_sep_fn,
             pos = new_pos
     singleline = list(reversed(paths[1]))
     singleline.extend(paths[0][1:])
-    singleline = np.array(singleline)
+    singleline = np.array(singleline, dtype=np.float64)
 
     return singleline
 
@@ -683,21 +726,22 @@ def generate_seedpoints(path, d_sep_fn, N_seedpoints=10):
     # go along the path and create points perpendicular in d_sep distance
     seeds = []
     seedpoint_positions = np.linspace(0, len(path) - 1, N_seedpoints)
-    seedpoint_ids = np.unique(np.round(seedpoint_positions)).tolist()
+    seedpoint_ids = set(np.unique(np.round(seedpoint_positions)).tolist())
 
     cur_xy = path[0]
     direction = path[1] - path[0]
     direction /= max(norm_2vec(direction), eps)
     normal = np.array((direction[1], -direction[0]))
     margin = 1.1
-    seeds.append(cur_xy + margin * d_sep_fn(cur_xy) * normal)
-    seeds.append(cur_xy - margin * d_sep_fn(cur_xy) * normal)
+    d_sep = d_sep_fn(cur_xy)
+    seeds.append(cur_xy + margin * d_sep * normal)
+    seeds.append(cur_xy - margin * d_sep * normal)
 
-    seeds.append(cur_xy - margin * d_sep_fn(cur_xy) * direction)
-    seeds.append(cur_xy - margin * d_sep_fn(cur_xy) * direction +
-                 margin * d_sep_fn(cur_xy) * normal)
-    seeds.append(cur_xy - margin * d_sep_fn(cur_xy) * direction -
-                 margin * d_sep_fn(cur_xy) * normal)
+    seeds.append(cur_xy - margin * d_sep * direction)
+    seeds.append(cur_xy - margin * d_sep * direction +
+                 margin * d_sep * normal)
+    seeds.append(cur_xy - margin * d_sep * direction -
+                 margin * d_sep * normal)
 
     for i in range(1, len(path)):
         if i not in seedpoint_ids:
@@ -707,16 +751,28 @@ def generate_seedpoints(path, d_sep_fn, N_seedpoints=10):
         direction = cur_xy - last_xy
         direction /= max(norm_2vec(direction), eps)
         normal = np.array((direction[1], -direction[0]))
-        seeds.append(cur_xy + margin * d_sep_fn(cur_xy) * normal)
-        seeds.append(cur_xy - margin * d_sep_fn(cur_xy) * normal)
+        d_sep = d_sep_fn(cur_xy)
+        seeds.append(cur_xy + margin * d_sep * normal)
+        seeds.append(cur_xy - margin * d_sep * normal)
 
-    seeds.append(cur_xy + margin * d_sep_fn(cur_xy) * direction)
-    seeds.append(cur_xy + margin * d_sep_fn(cur_xy) * direction +
-                 margin * d_sep_fn(cur_xy) * normal)
-    seeds.append(cur_xy + margin * d_sep_fn(cur_xy) * direction -
-                 margin * d_sep_fn(cur_xy) * normal)
+    d_sep = d_sep_fn(cur_xy)
+    seeds.append(cur_xy + margin * d_sep * direction)
+    seeds.append(cur_xy + margin * d_sep * direction +
+                 margin * d_sep * normal)
+    seeds.append(cur_xy + margin * d_sep * direction -
+                 margin * d_sep * normal)
 
     return seeds
+
+
+def runge_kutta_xy(field, x, y, h):
+    """ runge_kutta() on Python floats, using VectorField.at() """
+    k1x, k1y = field.at(x, y)
+    k2x, k2y = field.at(x + (h / 2) * k1x, y + (h / 2) * k1y)
+    k3x, k3y = field.at(x + (h / 2) * k2x, y + (h / 2) * k2y)
+    k4x, k4y = field.at(x + h * k3x, y + h * k3y)
+    return ((1 / 6) * (k1x + 2 * k2x + 2 * k3x + k4x),
+            (1 / 6) * (k1y + 2 * k2y + 2 * k3y + k4y))
 
 
 def runge_kutta(field, pos, h):
@@ -786,9 +842,14 @@ class LinePath:
         self.line_length = 0
 
     def append(self, point):
-        self.data.append(point)
-        if len(self.data) > 1:
-            self.line_length += norm_2vec(self.data[-2] - self.data[-1])
+        ''' point is an (x, y) pair of floats '''
+        data = self.data
+        data.append(point)
+        if len(data) > 1:
+            a, b = data[-2], data[-1]
+            # same arithmetic as norm_2vec(a - b) (incl. `** 2`, which rounds
+            # like NumPy's scalar power), so the length is bit-identical
+            self.line_length += math.sqrt((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2)
 
     def __len__(self):
         return len(self.data)

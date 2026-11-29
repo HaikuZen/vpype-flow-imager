@@ -12,6 +12,7 @@ class KDTSearcher:
         self.size = len(points)
 
     def add_point(self, point):
+        point = np.asarray(point, dtype=np.float64)
         add_point(self.tree, point, dim=self.dim)
         self.size += 1
 
@@ -22,6 +23,7 @@ class KDTSearcher:
         self.tree = rebalance(self.tree, dim=self.dim)
 
     def get_nearest(self, query, max_dist=None):
+        query = np.asarray(query, dtype=np.float64)
         dist, neighbor = get_nearest(self.tree, query, dim=self.dim,
                                      dist_func=L2_dist,
                                      return_distances=True)

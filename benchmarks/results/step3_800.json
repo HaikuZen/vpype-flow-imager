@@ -1,0 +1,57 @@
+{
+  "max_size": 800,
+  "seed": 42,
+  "image": "coffee.jpg",
+  "results": [
+    {
+      "config": "noise",
+      "searcher": "grid",
+      "timings": {
+        "gen_flow_field": 0.5578007000003709,
+        "draw_fields_uniform": 19.43769179999981,
+        "other": 0.10686659999919357,
+        "total": 20.102359099999376
+      },
+      "n_paths": 4599,
+      "n_points": 188118
+    },
+    {
+      "config": "curl",
+      "searcher": "grid",
+      "timings": {
+        "gen_curl_flow_field": 0.31430530000034196,
+        "draw_fields_uniform": 18.123766000000614,
+        "other": 0.0902974999989965,
+        "total": 18.528368799999953
+      },
+      "n_paths": 4666,
+      "n_points": 182755
+    },
+    {
+      "config": "edge_dark",
+      "searcher": "grid",
+      "timings": {
+        "gen_flow_field": 0.5436460000000807,
+        "gen_edge_flow_field": 1.1290634000015416,
+        "gen_darkness_curl_flow_field": 0.03503720000117028,
+        "draw_fields_uniform": 15.97484280000026,
+        "other": 0.12502779999704217,
+        "total": 17.807617200000095
+      },
+      "n_paths": 5312,
+      "n_points": 176287
+    },
+    {
+      "config": "cmyk",
+      "searcher": "grid",
+      "timings": {
+        "gen_flow_field": 2.072434699999576,
+        "draw_fields_uniform": 49.126980700000786,
+        "other": 0.45989339999869117,
+        "total": 51.65930879999905
+      },
+      "n_paths": 12311,
+      "n_points": 374187
+    }
+  ]
+}
