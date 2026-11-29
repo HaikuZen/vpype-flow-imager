@@ -16,7 +16,6 @@
 from collections import deque
 import numpy as np
 import cv2
-from opensimplex import OpenSimplex
 import tqdm
 try:
     import hnswlib
@@ -25,6 +24,7 @@ except ImportError:
 
 import contextlib
 from .kdtree import KDTSearcher
+from .noise import noise2_grid
 from PIL import Image
 
 import click
@@ -266,20 +266,16 @@ def norm_2vec(x):
 def gen_flow_field(H, W, x_mult=1, y_mult=None):
     if y_mult is None:
         y_mult = x_mult
-    x_noise = OpenSimplex(np.random.randint(9393931))
-    y_noise = OpenSimplex(np.random.randint(9393931))
-    field = np.zeros((H, W, 2), dtype=np.float64)
-    for y in range(H):
-        for x in range(W):
-            x_val = x_noise.noise2(x=x_mult * x, y=x_mult * y)
-            y_val = y_noise.noise2(x=y_mult * x, y=y_mult * y)
-            norm = np.sqrt(x_val ** 2 + y_val ** 2)
-            if norm > eps:
-                x_val /= norm
-                y_val /= norm
-            else:
-                x_val, y_val = 1, 0
-            field[y, x, :] = (x_val, y_val)
+    x_seed = np.random.randint(9393931)
+    y_seed = np.random.randint(9393931)
+    x_val = noise2_grid(x_seed, H, W, x_mult)
+    y_val = noise2_grid(y_seed, H, W, y_mult)
+    norm = np.sqrt(x_val ** 2 + y_val ** 2)
+    valid = norm > eps
+    safe_norm = np.where(valid, norm, 1.0)
+    field = np.empty((H, W, 2), dtype=np.float64)
+    field[:, :, 0] = np.where(valid, x_val / safe_norm, 1.0)
+    field[:, :, 1] = np.where(valid, y_val / safe_norm, 0.0)
 
     return field
 
@@ -287,12 +283,7 @@ def gen_flow_field(H, W, x_mult=1, y_mult=None):
 def gen_curl_flow_field(H, W, x_mult=1, y_mult=None):
     if y_mult is None:
         y_mult = x_mult
-    noise = OpenSimplex(np.random.randint(9393931))
-    field = np.zeros((H, W), dtype=np.float64)
-    for y in range(H):
-        for x in range(W):
-            val = noise.noise2(x=x_mult * x, y=x_mult * y)
-            field[y, x] = val
+    field = noise2_grid(np.random.randint(9393931), H, W, x_mult)
 
     grad_y, grad_x = np.gradient(field)
     field = np.stack((grad_y, -grad_x), axis=2)

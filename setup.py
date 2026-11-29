@@ -21,13 +21,14 @@ setup(
         'click',
         'vpype>=1.10,<2.0',
         'opencv-python-headless',  # headless not to conflict with QT versions in vpype show
-        'opensimplex==0.4',
         'tqdm',
         'scikit-image',
         'pillow',
     ],
     extras_require={
         "all": ['hnswlib>=0.5.0'],
+        # opensimplex is only the reference the vectorised noise is tested against
+        "test": ['pytest', 'opensimplex>=0.4,<0.5'],
     },
     entry_points='''
             [vpype.plugins]
