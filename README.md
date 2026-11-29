@@ -95,9 +95,11 @@ Options:
   -j, --jobs NUMBER               Number of layers (with --cmyk) to draw in
                                   parallel processes; 0 for one per layer, at
                                   most the number of CPU cores. Starting a
-                                  process takes a moment, so this only pays off
-                                  for large images. The result is the same for
-                                  any value.  [default: 1]
+                                  process takes longer than drawing a layer, so
+                                  this is usually slower than the default; it
+                                  may help on machines with many cores. The
+                                  result is the same for any value.  [default:
+                                  1]
   --cmyk                          Split image to CMYK and process each channel
                                   separately.  The results are in
                                   consecutively numbered layers, starting from
@@ -128,21 +130,23 @@ $ vpype flow_img input.jpg write output.svg
 
 ## Speed
 
-Version 1.1 is much faster than 1.0. Times for `examples/coffee.jpg` at the default `--max_size 800`:
+Version 1.1 is much faster than 1.0, and the next version faster again with `numba`. Times for `examples/coffee.jpg` at the default `--max_size 800`:
 
-| Command | 1.0.8 | 1.1 | 1.1 with `numba` |
-|---|---|---|---|
-| `flow_img coffee.jpg` | 133 s | 20 s | 4.5 s |
-| `flow_img -f curl_noise coffee.jpg` | 111 s | 19 s | 3.7 s |
-| `flow_img -efm 1 -dfm 1 coffee.jpg` | 134 s | 18 s | 5.2 s |
-| `flow_img --cmyk coffee.jpg` | 305 s | ~52 s | 10.6 s |
+| Command | 1.0.8 | 1.1 | 1.1 with `numba` | next, with `numba` |
+|---|---|---|---|---|
+| `flow_img coffee.jpg` | 133 s | 20 s | 4.5 s | 0.6 s |
+| `flow_img -f curl_noise coffee.jpg` | 111 s | 19 s | 3.7 s | 0.6 s |
+| `flow_img -efm 1 -dfm 1 coffee.jpg` | 134 s | 18 s | 5.2 s | 1.2 s |
+| `flow_img --cmyk coffee.jpg` | 305 s | ~52 s | 10.6 s | 2.1 s |
+
+Loading `numba` adds about a second to each run, not included above.
 
 (Windows 11, Python 3.11, Intel Core i7 Kaby Lake; see [CHANGELOG.md](CHANGELOG.md).)
 
 Tips:
 * Install `numba` (`[fast]` or `[all]` extra) for the biggest speed-up. It is used automatically. The first run after installing spends a few seconds compiling; later runs reuse the compiled code. `--no_jit` turns it off (the result is identical).
 * The time grows with the number of lines, so a smaller `--max_size` or larger `--min_sep` / `--max_sep` make it faster.
-* With `--cmyk`, `--jobs 0` draws the four layers in parallel processes. Starting a process takes a moment, so this only helps for large images (and more on Linux than on Windows).
+* With `--cmyk`, `--jobs 0` draws the four layers in parallel processes. With `numba` installed, starting a process (about 1.5 s) takes longer than drawing a layer, so on the test machine this was slower at 800px (5.4 s vs 2.2 s) and at 4000px (81 s vs 70 s), and only 8% faster at 2000px. Keep the default unless you have many cores and measure a gain.
 
 ## Examples
 

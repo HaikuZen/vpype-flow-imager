@@ -153,9 +153,10 @@ eps = 1e-10
 @click.option(
     "-j", "--jobs", type=vpype_cli.IntegerType(), default=1,
     help="Number of layers (with --cmyk) to draw in parallel processes; 0 for one "
-         "per layer, at most the number of CPU cores. Starting a process takes a "
-         "moment, so this only pays off for large images. The result is the same "
-         "for any value.")
+         "per layer, at most the number of CPU cores. Starting a process takes "
+         "longer than drawing a layer, so this is usually slower than the default; "
+         "it may help on machines with many cores. The result is the same for any "
+         "value.")
 @click.option(
     "--cmyk", is_flag=True,
     help="Split image to CMYK and process each channel separately.  The results are in consecutively numbered layers, starting from `layer`.  See --jobs to draw the channels in parallel.")

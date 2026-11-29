@@ -1,5 +1,32 @@
 # Changelog
 
+## Unreleased
+
+Faster again with `numba`: an 800px image now takes well under a second to draw.
+
+| 800px `coffee.jpg`, seed 42 | 1.1.0 + numba | now + numba |
+|---|---|---|
+| default (`noise`) | 4.2 s | 0.59 s |
+| `-f curl_noise` | 3.7 s | 0.59 s |
+| `-efm 1 -dfm 1` | 5.2 s | 1.15 s |
+| `--cmyk` | 10.6 s | 2.06 s |
+
+(Same machine as below, Python 3.12; `benchmarks/results/step6_800.txt`.) The output is
+bit-identical to 1.1.0 for the same seed.
+
+### Changed
+
+- `--jobs` is no longer recommended for large images: with `numba`, starting a process
+  takes longer than drawing a layer. `--cmyk -j 0` was slower than the default at 800px
+  (5.4 s vs 2.2 s) and at 4000px (81 s vs 70 s), and 8% faster at 2000px.
+
+### Internal
+
+- Seed points are generated and filtered by compiled code (numba) instead of Python
+  calls per point; this was most of the remaining drawing time.
+- Numba-compiled OpenSimplex noise grid (bit-identical to the NumPy version, ~60x faster).
+- The edge flow field uses `np.copyto(where=)` instead of boolean-index assignment.
+
 ## 1.1.0
 
 Much faster: an 800px image now takes seconds instead of minutes.
