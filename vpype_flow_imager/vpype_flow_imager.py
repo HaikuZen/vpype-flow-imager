@@ -16,7 +16,6 @@
 from collections import deque
 import numpy as np
 import cv2
-from opensimplex import OpenSimplex
 import tqdm
 try:
     import hnswlib
@@ -25,6 +24,13 @@ except ImportError:
 
 import contextlib
 from .kdtree import KDTSearcher
+from .noise import noise2_grid
+from .searchers import GridSearcher, BruteForceSearcher  # noqa: F401
+from . import jit
+import concurrent.futures
+import functools
+import math
+import os
 from PIL import Image
 
 import click
@@ -37,140 +43,28 @@ logger = logging.getLogger(__name__)
 eps = 1e-10
 
 
-@click.command("flow_img", context_settings={'show_default': True})
-@click.argument("filename", type=vpype_cli.PathType(exists=True))
-@click.option(
-    "-fi",
-    "--flow_image",
-    type=vpype_cli.PathType(exists=True),
-    help="An image to use for the flow field. X and Y components of the flow vector "
-         "are encoded in the red and green channels, as in a normal map. "
-         "Must be the same size as the main input image. It might work if they have "
-         "exactly the same aspect ratio.",
-)
-@click.option(
-    "-nc",
-    "--noise_coeff",
-    default=0.001,
-    type=vpype_cli.FloatType(),
-    help=("Simplex noise coordinate multiplier. "
-          "The smaller, the smoother the flow field."),
-)
-@click.option(
-    "-nf",
-    "--n_fields",
-    default=1,
-    type=vpype_cli.IntegerType(),
-    help="Number of rotated copies of the flow field",
-)
-@click.option(
-    "-ms",
-    "--min_sep",
-    default=0.8,
-    type=vpype_cli.LengthType(),
-    help="Minimum flowline separation",
-)
-@click.option(
-    "-Ms",
-    "--max_sep",
-    default=10,
-    type=vpype_cli.LengthType(),
-    help="Maximum flowline separation",
-)
-@click.option(
-    "-ml",
-    "--min_length",
-    default=0,
-    type=vpype_cli.LengthType(),
-    help="Minimum flowline length",
-)
-@click.option(
-    "-Ml",
-    "--max_length",
-    default=40,
-    type=vpype_cli.LengthType(),
-    help="Maximum flowline length",
-)
-@click.option(
-    "--max_size",
-    default=800,
-    type=vpype_cli.LengthType(),
-    help="The input image will be rescaled to have sides at most max_size px",
-)
-@click.option(
-    "--search_ef",
-    "-ef",
-    default=50,
-    type=vpype_cli.IntegerType(),
-    help="HNSWlib search ef (higher -> more accurate, but slower)",
-)
-@click.option(
-    "-s", "--seed", type=vpype_cli.IntegerType(), help="PRNG seed (overriding vpype seed)"
-)
-@click.option(
-    "-fs", "--flow_seed", type=vpype_cli.IntegerType(),
-    help="Flow field PRNG seed (overriding the main `--seed`)"
-)
-@click.option(
-    "-tf", "--test_frequency", type=vpype_cli.FloatType(), default=2,
-    help="Number of separation tests per current flowline separation",
-)
-@click.option(
-    "-f", "--field_type",
-    type=vpype_cli.ChoiceType(['noise', 'curl_noise'], case_sensitive=False),
-    help="flow field type [default: noise]")
-@click.option(
-    "--transparent_val", type=click.IntRange(0, 255), default=127,
-    help="Value to replace transparent pixels")
-@click.option(
-    "-tm", "--transparent_mask", is_flag=True,
-    help="Remove lines from transparent parts of the source image.")
-@click.option(
-    "-efm", "--edge_field_multiplier", type=vpype_cli.FloatType(), default=None,
-    help="flow along image edges")
-@click.option(
-    "-dfm", "--dark_field_multiplier", type=vpype_cli.FloatType(), default=None,
-    help="flow swirling around dark image areas")
-@click.option(
-    "-kdt", "--kdtree_searcher", is_flag=True,
-    help="Use exact nearest neighbor search with kdtree (slower, but more precise)")
-@click.option(
-    "--cmyk", is_flag=True,
-    help="Split image to CMYK and process each channel separately.  The results are in consecutively numbered layers, starting from `layer`.")
-@click.option(
-    "--rotate", type=vpype_cli.FloatType(), default=0, metavar='DEGREES',
-    help="rotate the flow field")
-@click.option(
-        "-l",
-        "--layer",
-        type=vpype_cli.LayerType(accept_new=True),
-        default=None,
-        help="Target layer or 'new'.  When CMYK enabled, this indicates the first (cyan) layer.",
-    )
-@vpype_cli.global_processor
-def vpype_flow_imager(document, layer, filename, flow_image, noise_coeff, n_fields,
-                      min_sep, max_sep,
-                      min_length, max_length, max_size,
-                      seed, flow_seed, search_ef,
-                      test_frequency,
-                      field_type, transparent_val, transparent_mask,
-                      edge_field_multiplier, dark_field_multiplier,
-                      kdtree_searcher,
-                      cmyk, rotate):
-    """
-    Generate flowline representation from an image.
-
-    The generated flowlines are in the coordinates of the input image,
-    resized to have dimensions at most `--max_size` pixels.
-    """
+def flow_img(document, layer, filename, flow_image, noise_coeff, n_fields,
+             min_sep, max_sep,
+             min_length, max_length, max_size,
+             seed, flow_seed, search_ef,
+             test_frequency,
+             field_type, transparent_val, transparent_mask,
+             edge_field_multiplier, dark_field_multiplier,
+             kdtree_searcher, hnsw_searcher, no_jit, jobs,
+             cmyk, rotate):
+    """ The body of the `flow_img` command (defined in cli.py) """
+    if kdtree_searcher and hnsw_searcher:
+        raise click.UsageError("--kdtree_searcher and --hnsw_searcher are mutually exclusive")
     if kdtree_searcher:
         searcher_class = KDTSearcher
-    else:
+    elif hnsw_searcher:
         if hnswlib is None:
-            logger.warning("Could not import hnswlib, falling back to KD-tree searcher.  Make sure to install with vpype-flow-imager[all], if you want to use the default HNSWlib searcher.")
-            searcher_class = KDTSearcher
-        else:
-            searcher_class = HNSWSearcher
+            raise click.UsageError(
+                "--hnsw_searcher needs hnswlib; install it with "
+                "`pip install vpype-flow-imager[all]`")
+        searcher_class = HNSWSearcher
+    else:
+        searcher_class = GridSearcher
     target_layer = vpype_cli.single_to_layer_id(layer, document)
     img = cv2.imread(filename, cv2.IMREAD_UNCHANGED)
     logger.debug(f"original img.shape: {img.shape}")
@@ -187,24 +81,25 @@ def vpype_flow_imager(document, layer, filename, flow_image, noise_coeff, n_fiel
 
         alpha = get_alpha_channel(img)
 
-        for layer_i, img_layer in enumerate(img_layers):
-            logger.info(f"computing layer {layer_i+1}")
-            numpy_paths = draw_image(img_layer, alpha,
-                                     mult=noise_coeff, n_fields=n_fields,
-                                     min_sep=min_sep, max_sep=max_sep,
-                                     min_length=min_length, max_length=max_length,
-                                     max_img_size=max_size, flow_seed=flow_seed,
-                                     search_ef=search_ef,
-                                     test_frequency=test_frequency,
-                                     field_type=field_type,
-                                     transparent_val=transparent_val,
-                                     transparent_mask=transparent_mask,
-                                     edge_field_multiplier=edge_field_multiplier,
-                                     dark_field_multiplier=dark_field_multiplier,
-                                     searcher_class=searcher_class,
-                                     rotate=rotate, flow_image_data=flow_image_data
-                                     )
+        layers_paths = draw_layers(
+            img_layers, alpha, jobs=jobs,
+            mult=noise_coeff, n_fields=n_fields,
+            min_sep=min_sep, max_sep=max_sep,
+            min_length=min_length, max_length=max_length,
+            max_img_size=max_size, flow_seed=flow_seed,
+            search_ef=search_ef,
+            test_frequency=test_frequency,
+            field_type=field_type,
+            transparent_val=transparent_val,
+            transparent_mask=transparent_mask,
+            edge_field_multiplier=edge_field_multiplier,
+            dark_field_multiplier=dark_field_multiplier,
+            searcher_class=searcher_class,
+            rotate=rotate, flow_image_data=flow_image_data,
+            use_jit=False if no_jit else None,
+        )
 
+        for layer_i, numpy_paths in enumerate(layers_paths):
             lc = vp.LineCollection()
             for path in numpy_paths:
                 lc.append(path[:, 0] + path[:, 1] * 1.j)
@@ -215,7 +110,60 @@ def vpype_flow_imager(document, layer, filename, flow_image, noise_coeff, n_fiel
     return document
 
 
-vpype_flow_imager.help_group = "Plugins"
+# Backwards compatibility: the command object used to be defined in this module
+def __getattr__(name):
+    if name == "vpype_flow_imager":
+        from .cli import vpype_flow_imager
+        return vpype_flow_imager
+    raise AttributeError(name)
+
+
+def _draw_layer(args):
+    """ Worker for draw_layers: draw one layer with its own seed """
+    layer_i, img_layer, alpha, layer_seed, kwargs = args
+    logger.info(f"computing layer {layer_i+1}")
+    with tmp_np_seed(layer_seed):
+        return draw_image(img_layer, alpha, **kwargs)
+
+
+def resolve_jobs(jobs, n_layers):
+    """ Number of worker processes: `jobs`, or for None / 0 one per layer,
+    at most the number of CPU cores. """
+    if jobs is None or jobs <= 0:
+        jobs = os.cpu_count() or 1
+    return max(1, min(int(jobs), n_layers))
+
+
+def draw_layers(img_layers, alpha, jobs=1, **kwargs):
+    """ draw_image() for each image layer, possibly in parallel processes.
+
+    A single layer is drawn from the current random state, exactly like a
+    direct draw_image() call. With several layers (CMYK), a seed per layer is
+    first drawn from the current random state and each layer is drawn with its
+    own seed, so the result is the same whether the layers are drawn one after
+    another or in parallel, and whatever `jobs` is.
+    """
+    if len(img_layers) == 1:
+        return [draw_image(img_layers[0], alpha, **kwargs)]
+
+    layer_seeds = np.random.randint(0, 2 ** 31 - 1, size=len(img_layers)).tolist()
+    tasks = [(i, layer, alpha, layer_seed, kwargs)
+             for i, (layer, layer_seed) in enumerate(zip(img_layers, layer_seeds))]
+    n_jobs = resolve_jobs(jobs, len(img_layers))
+    if n_jobs == 1:
+        return [_draw_layer(task) for task in tasks]
+
+    logger.info(f"drawing {len(tasks)} layers in {n_jobs} parallel processes")
+    worker_kwargs = dict(kwargs, show_progress=False)  # per-worker bars would interleave
+    tasks = [(i, layer, alpha, layer_seed, worker_kwargs)
+             for (i, layer, alpha, layer_seed, _) in tasks]
+    with concurrent.futures.ProcessPoolExecutor(max_workers=n_jobs) as pool:
+        futures = [pool.submit(_draw_layer, task) for task in tasks]
+        with tqdm.tqdm(total=len(futures), desc="layers",
+                       disable=not kwargs.get('show_progress', True)) as pbar:
+            for _ in concurrent.futures.as_completed(futures):
+                pbar.update(1)
+        return [f.result() for f in futures]
 
 
 def get_alpha_channel(img):
@@ -266,20 +214,16 @@ def norm_2vec(x):
 def gen_flow_field(H, W, x_mult=1, y_mult=None):
     if y_mult is None:
         y_mult = x_mult
-    x_noise = OpenSimplex(np.random.randint(9393931))
-    y_noise = OpenSimplex(np.random.randint(9393931))
-    field = np.zeros((H, W, 2), dtype=np.float64)
-    for y in range(H):
-        for x in range(W):
-            x_val = x_noise.noise2(x=x_mult * x, y=x_mult * y)
-            y_val = y_noise.noise2(x=y_mult * x, y=y_mult * y)
-            norm = np.sqrt(x_val ** 2 + y_val ** 2)
-            if norm > eps:
-                x_val /= norm
-                y_val /= norm
-            else:
-                x_val, y_val = 1, 0
-            field[y, x, :] = (x_val, y_val)
+    x_seed = np.random.randint(9393931)
+    y_seed = np.random.randint(9393931)
+    x_val = noise2_grid(x_seed, H, W, x_mult)
+    y_val = noise2_grid(y_seed, H, W, y_mult)
+    norm = np.sqrt(x_val ** 2 + y_val ** 2)
+    valid = norm > eps
+    safe_norm = np.where(valid, norm, 1.0)
+    field = np.empty((H, W, 2), dtype=np.float64)
+    field[:, :, 0] = np.where(valid, x_val / safe_norm, 1.0)
+    field[:, :, 1] = np.where(valid, y_val / safe_norm, 0.0)
 
     return field
 
@@ -287,12 +231,7 @@ def gen_flow_field(H, W, x_mult=1, y_mult=None):
 def gen_curl_flow_field(H, W, x_mult=1, y_mult=None):
     if y_mult is None:
         y_mult = x_mult
-    noise = OpenSimplex(np.random.randint(9393931))
-    field = np.zeros((H, W), dtype=np.float64)
-    for y in range(H):
-        for x in range(W):
-            val = noise.noise2(x=x_mult * x, y=x_mult * y)
-            field[y, x] = val
+    field = noise2_grid(np.random.randint(9393931), H, W, x_mult)
 
     grad_y, grad_x = np.gradient(field)
     field = np.stack((grad_y, -grad_x), axis=2)
@@ -310,10 +249,12 @@ def gen_edge_flow_field(H, W, intensities):
     field = normalize_flow_field(field)
     field[variable_mask, :] = 0
 
+    # copyto(where=) is the same as field[mask, :] = new_field[mask, :], ~15x faster
+    where = variable_mask[:, :, np.newaxis]
     for i in range(35):
         k_sz = 15
         new_field = cv2.blur(field, (k_sz, k_sz))
-        field[variable_mask, :] = new_field[variable_mask, :]
+        np.copyto(field, new_field, where=where)
 
     weights = distance_transform_edt(edges == 0)
     weights = weights[:, :, np.newaxis].astype(np.float32)
@@ -352,7 +293,8 @@ def draw_image(gray_img, alpha,
                transparent_val=127, transparent_mask=True,
                field_type='noise',
                edge_field_multiplier=None, dark_field_multiplier=None,
-               searcher_class=None, rotate=0, flow_image_data=None):
+               searcher_class=None, rotate=0, flow_image_data=None, use_jit=None,
+               show_progress=True):
     logger.debug(f"gray_img.shape: {gray_img.shape}")
     gray = resize_to_max(gray_img, max_img_size)
     scale_to_orig = gray_img.shape[0] / float(gray.shape[0])
@@ -413,11 +355,17 @@ def draw_image(gray_img, alpha,
 
     guide = gray
 
+    # The separation only depends on the guide pixel value, so evaluate the formula
+    # once per distinct value (with the same scalar arithmetic as a per-pixel
+    # evaluation, to keep results bit-identical) and look it up per point.
+    values, inverse = np.unique(guide, return_inverse=True)
+    d_sep_values = np.array([remap((v / 255) ** 2, 0, 1, min_sep, max_sep)
+                             for v in values], dtype=np.float64)
+    d_sep_map = PixelMap(d_sep_values[inverse.reshape(guide.shape)])
+
     def d_sep_fn(pos):
-        x, y = fit_inside(np.round(pos), guide)
-        val = guide[int(y), int(x)] / 255
-        val = val**2
-        return remap(val, 0, 1, min_sep, max_sep)
+        return d_sep_map.at(pos[0], pos[1])
+    d_sep_fn.pixel_map = d_sep_map  # lets the compiled tracer use the same map
 
     logger.info('Drawing flowlines')
     paths = draw_fields_uniform(fields, d_sep_fn,
@@ -426,7 +374,8 @@ def draw_image(gray_img, alpha,
                                 min_length=min_length, max_length=max_length,
                                 search_ef=search_ef,
                                 test_frequency=test_frequency,
-                                searcher_class=searcher_class)
+                                searcher_class=searcher_class,
+                                use_jit=use_jit, show_progress=show_progress)
 
     if transparent_mask:
         paths = mask_paths(paths, data_mask)
@@ -440,28 +389,46 @@ def mask_paths(paths, fg_mask):
     logger.debug(f"fg_mask.size: {fg_mask.size}")
     masked_paths = []
     for path in paths:
-        current_path = []
-        for i in range(len(path)):
-            pt = path[i, :]
-            x, y = fit_inside(np.round(pt), fg_mask)
-            mask_val = fg_mask[int(y), int(x)]
-            pt_on_fg = mask_val > 0
-
-            if not pt_on_fg:
-                if len(current_path) >= 2:
-                    masked_paths.append(np.array(current_path))
-                current_path = []
-            else:
-                current_path.append(pt)
-        if len(current_path) >= 2:
-            masked_paths.append(np.array(current_path))
+        xy = fit_inside(np.round(path), fg_mask).astype(np.int64)
+        on_fg = fg_mask[xy[:, 1], xy[:, 0]] > 0
+        # split into runs of consecutive foreground points, keep runs of >= 2
+        padded = np.concatenate(([False], on_fg, [False]))
+        changes = np.flatnonzero(padded[1:] != padded[:-1])
+        for start, end in zip(changes[::2], changes[1::2]):
+            if end - start >= 2:
+                masked_paths.append(path[start:end].copy())
     return masked_paths
+
+
+def _round_clamp(v, size):
+    """Round half to even (like np.round) and clamp to [0, size - 1]."""
+    i = round(float(v))
+    if i < 0:
+        return 0
+    if i >= size:
+        return size - 1
+    return i
+
+
+class PixelMap:
+    """Nearest-pixel lookup into a 2D float image at float (x, y) positions,
+    returning plain Python floats (much cheaper than NumPy scalar indexing)."""
+
+    def __init__(self, img):
+        self.img = np.ascontiguousarray(img, dtype=np.float64)
+        self.H, self.W = self.img.shape[:2]
+        self._flat = memoryview(self.img.reshape(-1))
+
+    def at(self, x, y):
+        return self._flat[_round_clamp(y, self.H) * self.W + _round_clamp(x, self.W)]
 
 
 class VectorField():
     def __init__(self, field_array):
-        self.field = field_array
+        self.field = np.ascontiguousarray(field_array, dtype=np.float64)
         self.shape = self.field.shape
+        self.H, self.W = self.shape[:2]
+        self._flat = memoryview(self.field.reshape(-1))
 
     def __getitem__(self, pos):
         ''' pos should be (x, y) '''
@@ -469,6 +436,12 @@ class VectorField():
         round_pos = fit_inside(round_pos, self.field)
 
         return self.field[round_pos[1], round_pos[0], :]
+
+    def at(self, x, y):
+        ''' field vector at the pixel nearest to (x, y), as two Python floats '''
+        i = 2 * (_round_clamp(y, self.H) * self.W + _round_clamp(x, self.W))
+        f = self._flat
+        return f[i], f[i + 1]
 
 
 def rotate_field(field, degrees):
@@ -496,24 +469,45 @@ def draw_fields_uniform(fields, d_sep_fn, d_test_fn=None,
                         guide=None,
                         min_length=0, max_length=20,
                         search_ef=50, test_frequency=2,
-                        searcher_class=None):
+                        searcher_class=None, use_jit=None, show_progress=True):
+    """ use_jit: None to use the numba tracer when possible, False to never use it """
+    if searcher_class is None:
+        searcher_class = GridSearcher
+    # The compiled tracer implements exactly this configuration
+    jit_supported = (searcher_class is GridSearcher and d_test_fn is None
+                     and hasattr(d_sep_fn, 'pixel_map'))
+    if use_jit is None:
+        use_jit = jit_supported and jit.AVAILABLE
+    elif use_jit and not (jit_supported and jit.AVAILABLE):
+        logger.warning('The numba tracer is not available for this configuration; '
+                       'using the Python one')
+        use_jit = False
+
     if d_test_fn is None:
         def d_test_fn(*args, **kwargs):
             return d_sep_fn(*args, **kwargs) / test_frequency
 
     H, W = fields[0].shape[:2]
 
+    if use_jit:
+        path_searcher_class = searcher_class.path_searcher_class
+        searcher_class = functools.partial(searcher_class, width=W, height=H, use_jit=True)
+    elif getattr(searcher_class, 'needs_bounds', False):
+        path_searcher_class = searcher_class.path_searcher_class
+        searcher_class = functools.partial(searcher_class, width=W, height=H)
+    else:
+        path_searcher_class = searcher_class
+
     def should_stop(new_pos, searcher, path, d_sep_fn):
         if path.line_length < min_length:
             return False
 
-        if not inside(np.round(new_pos), H, W):
+        if not inside_rounded(new_pos, H, W):
             return True
         if searcher is not None:
-            point = new_pos.copy()
-            nearest = searcher.get_nearest(point)
-            dist, pt = nearest
-            if dist < d_sep_fn(new_pos):
+            d_sep = d_sep_fn(new_pos)
+            dist, _ = searcher.get_nearest(new_pos, max_dist=d_sep)
+            if dist < d_sep:
                 return True
 
         if path.line_length > max_length:
@@ -529,22 +523,36 @@ def draw_fields_uniform(fields, d_sep_fn, d_test_fn=None,
     searcher = searcher_class([np.array([-10, -10])],
                               max_elements=64000,
                               search_ef=search_ef)
+    tracer = None
+    if use_jit:
+        tracer = jit.JitTracer(fields, d_sep_fn.pixel_map.img, test_frequency,
+                               min_length, max_length, searcher)
+        logger.debug('Using the numba-compiled tracer')
     paths = []
     seed_pos = np.array((W / 2, H / 2))
     seedpoints = [seed_pos]
     seedpoints = deque(seedpoints)
-    pbar = tqdm.tqdm()
+    pbar = tqdm.tqdm(disable=not show_progress)
+    if tracer is not None:
+        try:
+            _draw_loop_jit(fields, d_sep_fn.pixel_map.img, seed_pos, searcher, tracer,
+                           seedpoints_per_path, paths, pbar)
+        except KeyboardInterrupt:
+            pass
+        pbar.close()
+        return paths
     try:
         while True:
             # try to find a suitable seedpoint in the queue
             try:
                 while True:
                     seed_pos = seedpoints.pop()
-                    if not inside(np.round(seed_pos), H, W):
+                    if not inside_rounded(seed_pos, H, W):
                         continue
 
-                    dist, _ = searcher.get_nearest(seed_pos)
-                    if dist < d_sep_fn(seed_pos):
+                    d_sep = d_sep_fn(seed_pos)
+                    dist, _ = searcher.get_nearest(seed_pos, max_dist=d_sep)
+                    if dist < d_sep:
                         continue
 
                     break
@@ -552,44 +560,30 @@ def draw_fields_uniform(fields, d_sep_fn, d_test_fn=None,
                 # no more seedpoints
                 break
 
-            start_field = np.random.randint(len(fields))
-
-            def select_field(path_len, direction):
-                same_field_len = 10
-
-                idx = int(direction * path_len // same_field_len) + start_field
-                idx = idx % len(fields)
-                return fields[idx]
-
-            class MemorySelector():
-                def __init__(self, fields):
-                    self.same_field_len = 10
-                    self.cur_len = 0
-                    self.idx = np.random.randint(len(fields))
-                    self.fields = fields
-
-                def select_field(self, path_len, direction):
-                    if (path_len - self.cur_len) > self.same_field_len:
-                        self.cur_len = path_len
-                        idx_delta = np.random.randint(-1, 1 + 1)
-                        self.idx = (self.idx + idx_delta) % len(self.fields)
-
-                    return self.fields[self.idx]
+            # unused since the switch to MemorySelector, but still drawn so that
+            # the random stream (and so the output for a given seed) is unchanged
+            np.random.randint(len(fields))
 
             selector = MemorySelector(fields)
 
-            path = compute_streamline(selector.select_field, seed_pos,
-                                      searcher,
-                                      d_test_fn, d_sep_fn,
-                                      should_stop_fn=should_stop,
-                                      searcher_class=searcher_class)
+            if tracer is not None:
+                path = tracer.trace(seed_pos, selector)
+            else:
+                path = compute_streamline(selector.select_field, seed_pos,
+                                          searcher,
+                                          d_test_fn, d_sep_fn,
+                                          should_stop_fn=should_stop,
+                                          searcher_class=path_searcher_class)
             if len(path) <= 2:
                 # nothing found
                 # logging.debug('streamline ended immediately')
                 continue
 
-            for pt in path:
-                searcher.add_point(pt)
+            if hasattr(searcher, 'add_points'):
+                searcher.add_points(path)
+            else:
+                for pt in path:
+                    searcher.add_point(pt)
             paths.append(path)
 
             new_seedpoints = generate_seedpoints(path, d_sep_fn,
@@ -605,6 +599,46 @@ def draw_fields_uniform(fields, d_sep_fn, d_test_fn=None,
     return paths
 
 
+def _draw_loop_jit(fields, d_sep_img, seed_pos, searcher, tracer, seedpoints_per_path,
+                   paths, pbar):
+    """The seed loop of draw_fields_uniform with compiled seed handling. Consumes
+    the random stream in the same order, so the output is identical."""
+    seeder = jit.JitSeeder(d_sep_img, searcher, seedpoints_per_path)
+    seeder.push(seed_pos)
+    while True:
+        seed_pos = seeder.pop_valid()
+        if seed_pos is None:
+            break
+        np.random.randint(len(fields))  # see the Python loop
+        selector = MemorySelector(fields)
+        path = tracer.trace(seed_pos, selector)
+        if len(path) <= 2:
+            continue
+        searcher.add_points(path)
+        paths.append(path)
+        seeder.add_path_seeds(path)
+        pbar.update(1)
+
+
+class MemorySelector():
+    ''' Picks the flow field for a streamline, randomly stepping to a
+    neighbouring field every `same_field_len` of path length. '''
+
+    def __init__(self, fields):
+        self.same_field_len = 10
+        self.cur_len = 0
+        self.idx = np.random.randint(len(fields))
+        self.fields = fields
+
+    def select_field(self, path_len, direction):
+        if (path_len - self.cur_len) > self.same_field_len:
+            self.cur_len = path_len
+            idx_delta = np.random.randint(-1, 1 + 1)
+            self.idx = (self.idx + idx_delta) % len(self.fields)
+
+        return self.fields[self.idx]
+
+
 def inside(xy_pt, H, W):
     return (xy_pt[0] >= 0 and
             xy_pt[1] >= 0 and
@@ -612,27 +646,41 @@ def inside(xy_pt, H, W):
             xy_pt[1] < H)
 
 
+def inside_rounded(xy_pt, H, W):
+    """ Same as inside(np.round(xy_pt), H, W), on scalars """
+    x = round(float(xy_pt[0]))
+    y = round(float(xy_pt[1]))
+    return 0 <= x < W and 0 <= y < H
+
+
 def compute_streamline(field_getter, seed_pos, searcher, d_test_fn, d_sep_fn,
                        should_stop_fn, searcher_class):
+    # Positions are (x, y) tuples of Python floats: NumPy calls on 2-element
+    # arrays cost far more than the arithmetic. The operations (and their order)
+    # are the same as in the array version, so the results are identical.
     direction_sign = 1  # first go with the field
-    pos = seed_pos.copy()
+    seed_pos = (float(seed_pos[0]), float(seed_pos[1]))
+    pos = seed_pos
     paths = []
     path = LinePath()
-    path.append(pos.copy())
+    path.append(pos)
     stop_tracking = False
     self_searcher = searcher_class([(-20, -20)])
     while True:
         field = field_getter(path.line_length, direction_sign)
-        rk_force = runge_kutta(field, pos, d_test_fn(pos)) * direction_sign
-        new_pos = pos + d_test_fn(pos) * rk_force
+        h = d_test_fn(pos)
+        rk_x, rk_y = runge_kutta_xy(field, pos[0], pos[1], h)
+        new_pos = (pos[0] + h * (rk_x * direction_sign),
+                   pos[1] + h * (rk_y * direction_sign))
 
         # test validity
         if should_stop_fn(new_pos, searcher, path, d_sep_fn):
             stop_tracking = True
 
         # prevent soft looping
-        nearest_dist, _ = self_searcher.get_nearest(new_pos)
-        if nearest_dist < d_sep_fn(pos):
+        d_sep = d_sep_fn(pos)
+        nearest_dist, _ = self_searcher.get_nearest(new_pos, max_dist=d_sep)
+        if nearest_dist < d_sep:
             stop_tracking = True
         lookback = 15
         if len(path) >= 2 * lookback:
@@ -643,16 +691,16 @@ def compute_streamline(field_getter, seed_pos, searcher, d_test_fn, d_sep_fn,
             stop_tracking = True
 
         if not stop_tracking:
-            path.append(new_pos.copy())
+            path.append(new_pos)
 
         if stop_tracking:
             paths.append(path.data)
             if direction_sign == 1:
                 # go to the other side from the seed
                 direction_sign = -1
-                pos = seed_pos.copy()
+                pos = seed_pos
                 path = LinePath()
-                path.append(pos.copy())
+                path.append(pos)
                 # self_searcher = searcher([(-20, -20)])
                 stop_tracking = False
             else:
@@ -662,7 +710,7 @@ def compute_streamline(field_getter, seed_pos, searcher, d_test_fn, d_sep_fn,
             pos = new_pos
     singleline = list(reversed(paths[1]))
     singleline.extend(paths[0][1:])
-    singleline = np.array(singleline)
+    singleline = np.array(singleline, dtype=np.float64)
 
     return singleline
 
@@ -671,21 +719,22 @@ def generate_seedpoints(path, d_sep_fn, N_seedpoints=10):
     # go along the path and create points perpendicular in d_sep distance
     seeds = []
     seedpoint_positions = np.linspace(0, len(path) - 1, N_seedpoints)
-    seedpoint_ids = np.unique(np.round(seedpoint_positions)).tolist()
+    seedpoint_ids = set(np.unique(np.round(seedpoint_positions)).tolist())
 
     cur_xy = path[0]
     direction = path[1] - path[0]
     direction /= max(norm_2vec(direction), eps)
     normal = np.array((direction[1], -direction[0]))
     margin = 1.1
-    seeds.append(cur_xy + margin * d_sep_fn(cur_xy) * normal)
-    seeds.append(cur_xy - margin * d_sep_fn(cur_xy) * normal)
+    d_sep = d_sep_fn(cur_xy)
+    seeds.append(cur_xy + margin * d_sep * normal)
+    seeds.append(cur_xy - margin * d_sep * normal)
 
-    seeds.append(cur_xy - margin * d_sep_fn(cur_xy) * direction)
-    seeds.append(cur_xy - margin * d_sep_fn(cur_xy) * direction +
-                 margin * d_sep_fn(cur_xy) * normal)
-    seeds.append(cur_xy - margin * d_sep_fn(cur_xy) * direction -
-                 margin * d_sep_fn(cur_xy) * normal)
+    seeds.append(cur_xy - margin * d_sep * direction)
+    seeds.append(cur_xy - margin * d_sep * direction +
+                 margin * d_sep * normal)
+    seeds.append(cur_xy - margin * d_sep * direction -
+                 margin * d_sep * normal)
 
     for i in range(1, len(path)):
         if i not in seedpoint_ids:
@@ -695,16 +744,28 @@ def generate_seedpoints(path, d_sep_fn, N_seedpoints=10):
         direction = cur_xy - last_xy
         direction /= max(norm_2vec(direction), eps)
         normal = np.array((direction[1], -direction[0]))
-        seeds.append(cur_xy + margin * d_sep_fn(cur_xy) * normal)
-        seeds.append(cur_xy - margin * d_sep_fn(cur_xy) * normal)
+        d_sep = d_sep_fn(cur_xy)
+        seeds.append(cur_xy + margin * d_sep * normal)
+        seeds.append(cur_xy - margin * d_sep * normal)
 
-    seeds.append(cur_xy + margin * d_sep_fn(cur_xy) * direction)
-    seeds.append(cur_xy + margin * d_sep_fn(cur_xy) * direction +
-                 margin * d_sep_fn(cur_xy) * normal)
-    seeds.append(cur_xy + margin * d_sep_fn(cur_xy) * direction -
-                 margin * d_sep_fn(cur_xy) * normal)
+    d_sep = d_sep_fn(cur_xy)
+    seeds.append(cur_xy + margin * d_sep * direction)
+    seeds.append(cur_xy + margin * d_sep * direction +
+                 margin * d_sep * normal)
+    seeds.append(cur_xy + margin * d_sep * direction -
+                 margin * d_sep * normal)
 
     return seeds
+
+
+def runge_kutta_xy(field, x, y, h):
+    """ runge_kutta() on Python floats, using VectorField.at() """
+    k1x, k1y = field.at(x, y)
+    k2x, k2y = field.at(x + (h / 2) * k1x, y + (h / 2) * k1y)
+    k3x, k3y = field.at(x + (h / 2) * k2x, y + (h / 2) * k2y)
+    k4x, k4y = field.at(x + h * k3x, y + h * k3y)
+    return ((1 / 6) * (k1x + 2 * k2x + 2 * k3x + k4x),
+            (1 / 6) * (k1y + 2 * k2y + 2 * k3y + k4y))
 
 
 def runge_kutta(field, pos, h):
@@ -759,7 +820,7 @@ class HNSWSearcher:
         logger.debug(f"self.index.element_count: {self.index.element_count}")
         self.index.set_ef(self.search_ef)
 
-    def get_nearest(self, query):
+    def get_nearest(self, query, max_dist=None):
         to_query = np.array(query).reshape(1, 2)
         labels, distances_sq = self.index.knn_query(to_query, k=1)
         distances = np.sqrt(distances_sq)
@@ -774,9 +835,14 @@ class LinePath:
         self.line_length = 0
 
     def append(self, point):
-        self.data.append(point)
-        if len(self.data) > 1:
-            self.line_length += norm_2vec(self.data[-2] - self.data[-1])
+        ''' point is an (x, y) pair of floats '''
+        data = self.data
+        data.append(point)
+        if len(data) > 1:
+            a, b = data[-2], data[-1]
+            # same arithmetic as norm_2vec(a - b) (incl. `** 2`, which rounds
+            # like NumPy's scalar power), so the length is bit-identical
+            self.line_length += math.sqrt((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2)
 
     def __len__(self):
         return len(self.data)

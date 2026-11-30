@@ -1,0 +1,4 @@
+python 3.11.9 | Intel64 Family 6 Model 158 Stepping 9, GenuineIntel | image=coffee.jpg max_size=800 seed=42 jobs=1
+cmyk       grid   total=  10.57s  paths= 12046 pts=  372315  [gen_flow_field=2.37s, draw_fields_uniform=7.71s, other=0.49s]
+python 3.11.9 | Intel64 Family 6 Model 158 Stepping 9, GenuineIntel | image=coffee.jpg max_size=800 seed=42 jobs=auto
+cmyk       grid   total=   9.53s  paths= 12046 pts=  372315  [other=9.53s]

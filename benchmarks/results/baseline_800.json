@@ -1,0 +1,107 @@
+{
+  "max_size": 800,
+  "seed": 42,
+  "image": "coffee.jpg",
+  "results": [
+    {
+      "config": "noise",
+      "searcher": "hnsw",
+      "timings": {
+        "gen_flow_field": 19.875324300000102,
+        "draw_fields_uniform": 112.72558300000037,
+        "other": 0.08803790000001754,
+        "total": 132.6889452000005
+      },
+      "n_paths": 4980,
+      "n_points": 191965
+    },
+    {
+      "config": "noise",
+      "searcher": "kdt",
+      "timings": {
+        "gen_flow_field": 24.983354199999667,
+        "draw_fields_uniform": 626.9685877000002,
+        "other": 0.07532999999966705,
+        "total": 652.0272718999995
+      },
+      "n_paths": 4530,
+      "n_points": 189330
+    },
+    {
+      "config": "curl",
+      "searcher": "hnsw",
+      "timings": {
+        "gen_curl_flow_field": 7.900302799999736,
+        "draw_fields_uniform": 102.85600720000002,
+        "other": 0.06080790000032721,
+        "total": 110.81711790000008
+      },
+      "n_paths": 5014,
+      "n_points": 185999
+    },
+    {
+      "config": "curl",
+      "searcher": "kdt",
+      "timings": {
+        "gen_curl_flow_field": 7.9711198000004515,
+        "draw_fields_uniform": 539.216797,
+        "other": 0.06246259999988979,
+        "total": 547.2503794000004
+      },
+      "n_paths": 4635,
+      "n_points": 182983
+    },
+    {
+      "config": "edge_dark",
+      "searcher": "hnsw",
+      "timings": {
+        "gen_flow_field": 19.39376590000029,
+        "gen_edge_flow_field": 1.481329299999743,
+        "gen_darkness_curl_flow_field": 0.05221199999959936,
+        "draw_fields_uniform": 113.18082369999956,
+        "other": 0.10721440000088478,
+        "total": 134.21534530000008
+      },
+      "n_paths": 5725,
+      "n_points": 179106
+    },
+    {
+      "config": "edge_dark",
+      "searcher": "kdt",
+      "timings": {
+        "gen_flow_field": 16.68474790000073,
+        "gen_edge_flow_field": 1.1540613999995912,
+        "gen_darkness_curl_flow_field": 0.04279260000021168,
+        "draw_fields_uniform": 499.94053650000023,
+        "other": 0.09724969999933819,
+        "total": 517.9193881000001
+      },
+      "n_paths": 5358,
+      "n_points": 176703
+    },
+    {
+      "config": "cmyk",
+      "searcher": "hnsw",
+      "timings": {
+        "gen_flow_field": 72.61715730000105,
+        "draw_fields_uniform": 231.9780912999995,
+        "other": 0.36290509999889764,
+        "total": 304.95815369999946
+      },
+      "n_paths": 12707,
+      "n_points": 379934
+    },
+    {
+      "config": "cmyk",
+      "searcher": "kdt",
+      "timings": {
+        "gen_flow_field": 73.21877160000076,
+        "draw_fields_uniform": 1073.0016258999985,
+        "other": 0.35134130000005825,
+        "total": 1146.5717387999994
+      },
+      "n_paths": 12630,
+      "n_points": 376900
+    }
+  ]
+}

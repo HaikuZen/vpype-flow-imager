@@ -1,0 +1,6 @@
+python 3.11.9 | Intel64 Family 6 Model 158 Stepping 9, GenuineIntel | image=coffee.jpg max_size=800 seed=42
+noise      grid   total=   4.49s  paths=  4599 pts=  188118  [gen_flow_field=0.57s, draw_fields_uniform=3.83s, other=0.09s]
+curl       grid   total=   3.71s  paths=  4666 pts=  182755  [gen_curl_flow_field=0.36s, draw_fields_uniform=3.20s, other=0.15s]
+edge_dark  grid   total=   5.15s  paths=  5312 pts=  176287  [gen_flow_field=0.53s, gen_edge_flow_field=1.24s, gen_darkness_curl_flow_field=0.04s, draw_fields_uniform=3.22s, other=0.12s]
+cmyk       grid   total=  10.71s  paths= 12311 pts=  374187  [gen_flow_field=2.39s, draw_fields_uniform=7.82s, other=0.51s]
+multi_field grid   total=   6.09s  paths= 12189 pts=  167591  [gen_flow_field=0.50s, draw_fields_uniform=5.42s, other=0.17s]

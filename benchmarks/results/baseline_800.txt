@@ -1,0 +1,9 @@
+python 3.11.9 | Intel64 Family 6 Model 158 Stepping 9, GenuineIntel | image=coffee.jpg max_size=800 seed=42
+noise      hnsw   total= 132.69s  paths=  4980 pts=  191965  [gen_flow_field=19.88s, draw_fields_uniform=112.73s, other=0.09s]
+noise      kdt    total= 652.03s  paths=  4530 pts=  189330  [gen_flow_field=24.98s, draw_fields_uniform=626.97s, other=0.08s]
+curl       hnsw   total= 110.82s  paths=  5014 pts=  185999  [gen_curl_flow_field=7.90s, draw_fields_uniform=102.86s, other=0.06s]
+curl       kdt    total= 547.25s  paths=  4635 pts=  182983  [gen_curl_flow_field=7.97s, draw_fields_uniform=539.22s, other=0.06s]
+edge_dark  hnsw   total= 134.22s  paths=  5725 pts=  179106  [gen_flow_field=19.39s, gen_edge_flow_field=1.48s, gen_darkness_curl_flow_field=0.05s, draw_fields_uniform=113.18s, other=0.11s]
+edge_dark  kdt    total= 517.92s  paths=  5358 pts=  176703  [gen_flow_field=16.68s, gen_edge_flow_field=1.15s, gen_darkness_curl_flow_field=0.04s, draw_fields_uniform=499.94s, other=0.10s]
+cmyk       hnsw   total= 304.96s  paths= 12707 pts=  379934  [gen_flow_field=72.62s, draw_fields_uniform=231.98s, other=0.36s]
+cmyk       kdt    total=1146.57s  paths= 12630 pts=  376900  [gen_flow_field=73.22s, draw_fields_uniform=1073.00s, other=0.35s]

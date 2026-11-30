@@ -12,6 +12,7 @@ class KDTSearcher:
         self.size = len(points)
 
     def add_point(self, point):
+        point = np.asarray(point, dtype=np.float64)
         add_point(self.tree, point, dim=self.dim)
         self.size += 1
 
@@ -21,7 +22,8 @@ class KDTSearcher:
     def rebalance(self):
         self.tree = rebalance(self.tree, dim=self.dim)
 
-    def get_nearest(self, query):
+    def get_nearest(self, query, max_dist=None):
+        query = np.asarray(query, dtype=np.float64)
         dist, neighbor = get_nearest(self.tree, query, dim=self.dim,
                                      dist_func=L2_dist,
                                      return_distances=True)
@@ -128,8 +130,9 @@ def get_nearest(kd_node, point, dim, dist_func, return_distances=True, i=0, best
         elif dist < best[0]:
             best[0], best[1] = dist, kd_node[2]
         i = (i + 1) % dim
-        # Goes into the left branch, and then the right branch if needed
-        for b in [dx < 0] + [dx >= 0] * (dx * dx < best[0]):
+        # Goes into the left branch, and then the right branch if needed.
+        # best[0] is a distance (not squared, see L2_dist), so compare |dx| with it.
+        for b in [int(dx < 0)] + [int(dx >= 0)] * bool(abs(dx) < best[0]):
             get_nearest(kd_node[b], point, dim, dist_func, return_distances, i, best)
     return best if return_distances else best[1]
 

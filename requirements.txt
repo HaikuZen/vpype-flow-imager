@@ -1,11 +1,4 @@
-# base
-click
-vpype>=1.10,<2.0
-opencv-python-headless  # headless not to conflict with QT versions
-opensimplex==0.4
-tqdm
-hnswlib
-
-# dev/test
-pytest
+# Development environment: the package with all extras and the test tools.
+# The package's own dependencies are listed in pyproject.toml.
+-e .[all,test]
 black
