@@ -276,3 +276,52 @@ def squiggle_img(document, **kwargs):
 
 
 squiggle_img.help_group = "Plugins"
+
+
+@click.command("circles_img", context_settings={'show_default': True})
+@click.argument("filename", type=vpype_cli.PathType(exists=True))
+@click.option(
+    "-p", "--pitch", default=5, type=vpype_cli.LengthType(),
+    help="Distance between the rings (in pixels of the resized image).")
+@click.option(
+    "-a", "--amplitude", default=0.9, type=vpype_cli.FloatType(),
+    help="Squiggle half-width in black areas, as a fraction of half the pitch "
+         "(1: touching the neighbouring rings).")
+@click.option(
+    "-w", "--wavelength", default=None, type=vpype_cli.LengthType(),
+    help="Squiggle wavelength along the ring (in pixels of the resized image), "
+         "rounded to a whole number of waves per ring. Default: half the pitch.")
+@click.option(
+    "--center", nargs=2, default=(0.5, 0.5), type=vpype_cli.FloatType(),
+    metavar="X Y",
+    help="Centre of the rings, as fractions of the image width and height "
+         "(0 0: top left, 1 1: bottom right).")
+@click.option(
+    "-g", "--gamma", default=1.0, type=vpype_cli.FloatType(),
+    help="Darkness is raised to this power: >1 lightens mid-tones, <1 darkens them.")
+@click.option(
+    "--max_size", default=800, type=vpype_cli.LengthType(),
+    help="The input image will be rescaled to have sides at most max_size px")
+@click.option(
+    "--cover", is_flag=True,
+    help="Rings out to the farthest image corner, cut into arcs at the image "
+         "border, instead of only the whole rings that fit inside the image.")
+@click.option(
+    "-c", "--connect", is_flag=True,
+    help="Join the rings into one line with short radial steps (not with --cover).")
+@click.option(
+    "-l", "--layer", type=vpype_cli.LayerType(accept_new=True), default=None,
+    help="Target layer or 'new'.")
+@vpype_cli.global_processor
+def circles_img(document, **kwargs):
+    """
+    Concentric circles that squiggle where the image is dark.
+
+    The squiggle amplitude follows the image darkness. The lines are in the
+    coordinates of the input image.
+    """
+    from .circles import circles_img as run
+    return run(document, **kwargs)
+
+
+circles_img.help_group = "Plugins"

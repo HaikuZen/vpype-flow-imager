@@ -2,15 +2,17 @@
 
 <img src="https://github.com/serycjon/vpype-flow-imager/blob/master/examples/coffee.jpg?raw=true" width="300" /> <img src="https://github.com/serycjon/vpype-flow-imager/blob/master/examples/coffee_out.png?raw=true" width="300" />
 
-[`vpype`](https://github.com/abey79/vpype) plug-in to convert images to line art for pen plotters. It adds four commands:
+[`vpype`](https://github.com/abey79/vpype) plug-in to convert images to line art for pen plotters. It adds five commands:
 
 * `flow_img` - flow field line art, inspired by Sean M. Puckett's work and the "Creating evenly-spaced streamlines of arbitrary density" paper by Jobard and Lefer (above).
 * `spiral_img` - a single-line spiral halftone, see [Spiral halftone](#spiral-halftone).
 * `tsp_img` - TSP art: one continuous, non-crossing line through stipple points, see [TSP art](#tsp-art).
 * `squiggle_img` - parallel lines that squiggle where the image is dark, optionally as a CMYK colour halftone, see [Squiggle lines](#squiggle-lines).
+* `circles_img` - concentric circles that squiggle where the image is dark, around any centre, see [Concentric circles](#concentric-circles).
 
 <img src="examples/coffee_spiral.png" width="300" /> <img src="examples/coffee_tsp.png" width="300" />
 <img src="examples/coffee_squiggle.png" width="300" /> <img src="examples/coffee_squiggle_cmyk.jpg" width="300" />
+<img src="examples/coffee_circles.png" width="300" />
 
 ## Getting Started
 
@@ -129,9 +131,9 @@ $ pipx inject vpype 'git+https://github.com/serycjon/vpype-flow-imager.git#egg=v
 
 If you still get errors, feel free to create an issue here on github, or ask around at the ([drawingbots discord](https://discordapp.com/invite/XHP3dBg)).
 
-`vpype spiral_img --help`, `vpype tsp_img --help` and `vpype squiggle_img --help` show the options of the other commands (also listed in [Spiral halftone](#spiral-halftone), [TSP art](#tsp-art) and [Squiggle lines](#squiggle-lines)).
+`vpype spiral_img --help`, `vpype tsp_img --help`, `vpype squiggle_img --help` and `vpype circles_img --help` show the options of the other commands (also listed in [Spiral halftone](#spiral-halftone), [TSP art](#tsp-art), [Squiggle lines](#squiggle-lines) and [Concentric circles](#concentric-circles)).
 
-To create a SVG, combine the `flow_img` (or `spiral_img`, `tsp_img`, `squiggle_img`) command with the `write` command (check `vpype`'s documentation for more
+To create a SVG, combine the `flow_img` (or `spiral_img`, `tsp_img`, `squiggle_img`, `circles_img`) command with the `write` command (check `vpype`'s documentation for more
 information). Here is an example:
 
 ```bash
@@ -404,6 +406,70 @@ Tips:
 * `--connect` adds short joining segments at the image border, which show on the plot; leave it off when pen lifts are not a problem.
 * With `--cmyk`, `--angle` rotates all four screens together.
 
+## Concentric circles
+
+`circles_img` draws concentric rings that squiggle where the image is dark: the same tone-to-squiggle mapping as `spiral_img`, but as separate rings around a centre you can place anywhere, e.g. on a face or on the subject of the photo. Each ring holds a whole number of squiggle waves, so it closes without a seam.
+
+```bash
+$ vpype circles_img --center 0.65 0.55 --cover examples/coffee.jpg write coffee_circles.svg show
+```
+
+<img src="examples/coffee_circles.png" width="300" />
+
+(rings centred on the cup, `--cover` to fill the frame)
+
+More examples:
+```bash
+# rings around the image centre, whole rings only (a round picture)
+$ vpype circles_img photo.jpg write out.svg
+
+# finer rings
+$ vpype circles_img -p 3 photo.jpg write out.svg
+
+# ready to plot: fit on A4 with a 1 cm margin, drop the redundant points
+$ vpype circles_img photo.jpg layout -m 1cm a4 linesimplify write out.svg
+```
+
+Options:
+```
+Usage: vpype circles_img [OPTIONS] FILENAME
+
+  Concentric circles that squiggle where the image is dark.
+
+  The squiggle amplitude follows the image darkness. The lines are in the
+  coordinates of the input image.
+
+Options:
+  -p, --pitch LENGTH       Distance between the rings (in pixels of the
+                           resized image).  [default: 5]
+  -a, --amplitude NUMBER   Squiggle half-width in black areas, as a fraction
+                           of half the pitch (1: touching the neighbouring
+                           rings).  [default: 0.9]
+  -w, --wavelength LENGTH  Squiggle wavelength along the ring (in pixels of
+                           the resized image), rounded to a whole number of
+                           waves per ring. Default: half the pitch.
+  --center X Y             Centre of the rings, as fractions of the image
+                           width and height (0 0: top left, 1 1: bottom
+                           right).  [default: 0.5, 0.5]
+  -g, --gamma NUMBER       Darkness is raised to this power: >1 lightens mid-
+                           tones, <1 darkens them.  [default: 1.0]
+  --max_size LENGTH        The input image will be rescaled to have sides at
+                           most max_size px  [default: 800]
+  --cover                  Rings out to the farthest image corner, cut into
+                           arcs at the image border, instead of only the whole
+                           rings that fit inside the image.
+  -c, --connect            Join the rings into one line with short radial
+                           steps (not with --cover).
+  -l, --layer LID          Target layer or 'new'.
+  --help                   Show this message and exit.
+```
+
+Tips:
+* `--pitch`, `--amplitude`, `--wavelength` and `--gamma` work as for `spiral_img` (see [Spiral halftone](#spiral-halftone)); the same rule of thumb gives the ring spacing on paper.
+* `--center` is given as fractions of the image: `0.5 0.5` is the middle, `0 0` the top-left corner. Without `--cover`, only whole rings that fit inside the image are drawn, so an off-centre centre gives a smaller round picture; add `--cover` to fill the frame.
+* Each ring is a separate line, so the pen lifts between rings. `--connect` joins them with short radial steps into one line, but the steps line up into a visible ray from the centre; for a single line without it, use `spiral_img`.
+* `linesimplify` reduces the points a lot (for `coffee.jpg` on A4: from 139k to 36k segments) without visible change.
+
 ## Development
 
 Install from a clone in editable mode, with the test dependencies:
@@ -419,7 +485,7 @@ $ uv pip install -e '.[all,test]'
 Then either activate it (`source .venv/bin/activate`, or `.venv\Scripts\activate` on Windows) or prefix commands with `uv run`, e.g. `uv run pytest tests` or `uv run vpype flow_img examples/coffee.jpg show`.
 If `hnswlib` fails to build (it needs a C++ compiler), install `'.[fast,test]'` instead; it is only needed for `--hnsw_searcher`.
 
-The `flow_img`, `spiral_img`, `tsp_img` and `squiggle_img` commands are defined in `vpype_flow_imager/cli.py`, which vpype imports on every command; it only imports click and vpype, and loads the drawing code (`vpype_flow_imager.py` with numba, OpenCV, ...; `spiral.py`; `tsp.py`; `squiggle.py`) only when a command runs. Keep heavy imports out of it. After changing the plugin entry point in `setup.py`, reinstall (`pip install -e .`) so that vpype finds it.
+The `flow_img`, `spiral_img`, `tsp_img`, `squiggle_img` and `circles_img` commands are defined in `vpype_flow_imager/cli.py`, which vpype imports on every command; it only imports click and vpype, and loads the drawing code (`vpype_flow_imager.py` with numba, OpenCV, ...; `spiral.py`; `tsp.py`; `squiggle.py`; `circles.py`) only when a command runs. Keep heavy imports out of it. After changing the plugin entry point in `setup.py`, reinstall (`pip install -e .`) so that vpype finds it.
 
 Run the tests:
 ```bash

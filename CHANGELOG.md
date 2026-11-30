@@ -28,6 +28,11 @@ bit-identical to 1.1.0 for the same seed.
   the classic screen angles (C 15, M 75, Y 0, K 45 degrees). Options: `--pitch`,
   `--amplitude`, `--wavelength`, `--angle`, `--gamma`, `--max_size`, `--connect`,
   `--cmyk`, `--layer`.
+- `circles_img` command: concentric rings that squiggle where the image is dark,
+  around any `--center`; each ring holds a whole number of waves, so it closes
+  without a seam. `--cover` fills the frame with arcs, `--connect` joins the rings
+  into one line. Options: `--pitch`, `--amplitude`, `--wavelength`, `--center`,
+  `--gamma`, `--max_size`, `--cover`, `--connect`, `--layer`.
 - `scipy` is now listed as a dependency (it was already used, via scikit-image).
 
 ### Changed
