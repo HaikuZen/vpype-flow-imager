@@ -2,8 +2,13 @@
 
 References come from benchmarks/make_reference.py (exact brute-force searcher);
 ref_multi_field.npz was generated with the original code of commit 61cdb11.
-All exact searchers, with and without the numba tracer, must reproduce them
-bit-for-bit.
+All exact searchers, with and without the numba tracer, must reproduce them.
+
+The references were made on Windows. Other platforms' maths libraries may round
+the last bit of a few results differently (np.sin/np.cos when n_fields > 1
+rotates the field: 7e-15 px on Linux), so comparisons with the saved references
+allow REF_ATOL; any real change is many orders of magnitude larger. Comparisons
+between two runs on the same machine stay exact (atol=0).
 """
 import os
 import sys
@@ -15,6 +20,10 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 import harness  # noqa: E402
 import make_reference as ref  # noqa: E402
 from vpype_flow_imager import jit  # noqa: E402
+from vpype_flow_imager import vpype_flow_imager as fi  # noqa: E402
+
+# a billionth of a pixel: allows last-bit platform differences, nothing else
+REF_ATOL = 1e-9
 
 # (searcher, use_jit)
 EXACT_VARIANTS = [("brute", None), ("grid", False), ("kdt", None)]
@@ -29,12 +38,12 @@ def test_matches_reference(config, searcher, use_jit):
     expected = harness.load_layers(ref.ref_path(config))
     actual, _ = harness.run_pipeline(config, max_size=ref.REF_MAX_SIZE, seed=ref.REF_SEED,
                                      searcher=searcher, jit=use_jit)
-    diff = harness.compare_layers(actual, expected, atol=0)
+    diff = harness.compare_layers(actual, expected, atol=REF_ATOL)
     assert diff is None, diff
 
 
-@pytest.mark.parametrize("searcher", [s for s in ("hnsw",)
-                                      if harness.SEARCHERS.get(s) is not None])
+@pytest.mark.skipif(fi.hnswlib is None, reason="hnswlib not installed")
+@pytest.mark.parametrize("searcher", ["hnsw"])
 def test_approximate_searchers_run(searcher):
     layers, _ = harness.run_pipeline("noise", max_size=ref.REF_MAX_SIZE, seed=ref.REF_SEED,
                                      searcher=searcher)
@@ -62,7 +71,7 @@ def test_parallel_layers_match_sequential(jobs):
     expected = harness.load_layers(ref.ref_path("cmyk"))
     actual, _ = harness.run_pipeline("cmyk", max_size=ref.REF_MAX_SIZE, seed=ref.REF_SEED,
                                      searcher="grid", jobs=jobs)
-    diff = harness.compare_layers(actual, expected, atol=0)
+    diff = harness.compare_layers(actual, expected, atol=REF_ATOL)
     assert diff is None, diff
 
 

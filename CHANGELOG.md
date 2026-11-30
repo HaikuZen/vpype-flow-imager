@@ -78,6 +78,10 @@ bit-identical to 1.1.0 for the same seed.
 - The edge flow field uses `np.copyto(where=)` instead of boolean-index assignment.
 - The tests run on GitHub Actions for every push and pull request: Linux (Python 3.10
   and 3.13, all extras), Windows (Python 3.12, with numba) and Linux without numba.
+- Comparisons with the saved reference drawings allow 1e-9 px: on Linux, `np.sin` /
+  `np.cos` round the last bit differently from Windows, which moves one path of the
+  `-nf 3` reference by 7e-15 px. Runs compared on the same machine must still match
+  exactly. The hnswlib test is skipped when hnswlib is not installed.
 
 ## 1.1.0
 

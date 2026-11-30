@@ -684,7 +684,7 @@ Run the tests:
 ```bash
 $ pytest tests
 ```
-The regression tests compare seeded output, at zero tolerance, against references in `tests/data/` made with an exact brute-force searcher, for every searcher, with and without `numba`, and with parallel layers. If you change the output on purpose, regenerate the references with `python benchmarks/make_reference.py [config ...]`.
+The regression tests compare seeded output against references in `tests/data/` made with an exact brute-force searcher, for every searcher, with and without `numba`, and with parallel layers. They allow a billionth of a pixel, because other platforms' maths libraries can round the last bit differently (the references were made on Windows); runs compared on the same machine must match exactly. If you change the output on purpose, regenerate the references with `python benchmarks/make_reference.py [config ...]`.
 
 Measure the speed (per stage, per configuration and searcher):
 ```bash
