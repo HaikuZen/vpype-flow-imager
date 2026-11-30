@@ -27,12 +27,12 @@ from .kdtree import KDTSearcher
 from .noise import noise2_grid
 from .searchers import GridSearcher, BruteForceSearcher  # noqa: F401
 from . import jit
+from .imaging import split_cmyk  # noqa: F401  (also re-exported)
 import concurrent.futures
 import multiprocessing
 import functools
 import math
 import os
-from PIL import Image
 
 import click
 import vpype as vp
@@ -174,41 +174,6 @@ def get_alpha_channel(img):
     """ Return alpha channel from opencv image, or None. """
     if len(img.shape) == 3 and img.shape[2] == 4:
         return img[:, :, 3]
-
-
-def split_cmyk(img):
-    post_gamma = 1
-
-    if img.shape[2] == 4:  # rgba
-        img = img[:, :, :3]
-    rgb = img[:, :, ::-1]
-    p_rgb = Image.fromarray(rgb)
-    cmyk = np.array(p_rgb.convert("CMYK")).astype(np.float64) / 255
-    cmyk = cmyk ** post_gamma
-    # this conversion does not use the black at all (icc profiles and stuff...)
-    # so lets compute the black channel ourselves
-    black_percentage = 1
-
-    black = np.amin(cmyk[:, :, 0:3], axis=2, keepdims=True)
-    black_mask = black == 1
-    non_black_mask = np.logical_not(black_mask)
-    cmyk[non_black_mask[..., 0], :] = ((cmyk[non_black_mask[..., 0], :] -
-                                        black_percentage * black[non_black_mask, np.newaxis]))
-    cmyk[non_black_mask[..., 0], :] /= (1 - black_percentage * black[non_black_mask, np.newaxis])
-
-    cmyk[black_mask[..., 0]] = 0
-    cmyk[:, :, 3] = black_percentage * black[:, :, 0]
-
-    cmyk = 255 * (1 - cmyk)  # invert to get back intensity
-    cmyk = np.clip(cmyk, 0, 255).astype(np.uint8)
-
-    cmyk_channels = np.split(cmyk, 4, axis=2)
-    # ch_names = ['c', 'm', 'y', 'k']
-    # for i, ch in enumerate(cmyk_channels):
-    #     ch_name = ch_names[i]
-    #     cv2.imwrite(f'/tmp/00000_cmyk_{i}{ch_name}.png', ch)
-    # sys.exit(1)
-    return cmyk_channels
 
 
 def norm_2vec(x):

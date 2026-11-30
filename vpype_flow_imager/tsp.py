@@ -192,33 +192,16 @@ def tsp_art(darkness, n_points=15000, iterations=30, rng=None, use_jit=None):
 
 def tsp_img(document, filename, points, iterations, gamma, max_size, seed, layer):
     """ The body of the `tsp_img` command (defined in cli.py) """
-    import click
-    import cv2
-    import vpype as vp
     import vpype_cli
 
-    from .spiral import darkness_map, resize_to_max, to_gray
+    from .imaging import SourceImage
 
-    img = cv2.imread(filename, cv2.IMREAD_UNCHANGED)
-    if img is None:
-        raise click.BadParameter(f"cannot read image {filename}")
-    gray, alpha = to_gray(img)
-    small = resize_to_max(gray, max_size)
-    small_alpha = resize_to_max(alpha, max_size) if alpha is not None else None
-    scale_to_orig = gray.shape[0] / float(small.shape[0])
-
+    src = SourceImage(filename, max_size)
     # pitch=1: only a light (half-pixel) blur, the stippling averages the rest
-    darkness = darkness_map(small, 1.0, gamma=gamma, alpha=small_alpha)
+    darkness = src.darkness(1.0, gamma)
     if seed is None:
         seed = int(np.random.randint(2 ** 31 - 1))  # follows vpype's global seed
     path = tsp_art(darkness, n_points=points, iterations=iterations,
                    rng=np.random.default_rng(seed))
-
-    lc = vp.LineCollection()
-    if len(path) >= 2:
-        path = scale_to_orig * path
-        lc.append(path[:, 0] + path[:, 1] * 1.j)
-    document.add(lc, vpype_cli.single_to_layer_id(layer, document))
-    document.extend_page_size((float(img.shape[1]), float(img.shape[0])))
-    document.add_to_sources(filename)
-    return document
+    src.add_paths(document, [path], vpype_cli.single_to_layer_id(layer, document))
+    return src.finish(document)

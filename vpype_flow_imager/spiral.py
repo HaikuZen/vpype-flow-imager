@@ -7,8 +7,10 @@ under it: light areas give a plain line, dark areas a wide squiggle (more ink).
 """
 import math
 
-import cv2
 import numpy as np
+
+from .imaging import (SourceImage, darkness_map, resize_to_max,  # noqa: F401
+                      sample_bilinear, to_gray)
 
 
 def _arc_length(theta, b):
@@ -23,35 +25,6 @@ def _theta_at_arc_length(s, b, iterations=6):
         f = _arc_length(theta, b) - s
         theta = np.maximum(theta - f / (b * np.sqrt(1 + theta * theta)), 0.0)
     return theta
-
-
-def sample_bilinear(img, x, y):
-    """img (H, W) bilinearly interpolated at float positions; 0 outside the image."""
-    H, W = img.shape
-    inside = (x >= 0) & (x <= W - 1) & (y >= 0) & (y <= H - 1)
-    xc = np.clip(x, 0, W - 1)
-    yc = np.clip(y, 0, H - 1)
-    x0 = np.minimum(np.floor(xc).astype(np.intp), max(W - 2, 0))
-    y0 = np.minimum(np.floor(yc).astype(np.intp), max(H - 2, 0))
-    x1 = np.minimum(x0 + 1, W - 1)
-    y1 = np.minimum(y0 + 1, H - 1)
-    fx = xc - x0
-    fy = yc - y0
-    top = img[y0, x0] * (1 - fx) + img[y0, x1] * fx
-    bottom = img[y1, x0] * (1 - fx) + img[y1, x1] * fx
-    return np.where(inside, top * (1 - fy) + bottom * fy, 0.0)
-
-
-def darkness_map(gray, pitch, gamma=1.0, alpha=None):
-    """Darkness in [0, 1] (1 = black), smoothed over about one spiral turn spacing so
-    the squiggle follows tones rather than pixel noise. Transparent pixels are 0."""
-    darkness = 1.0 - gray.astype(np.float64) / 255.0
-    if alpha is not None:
-        darkness[alpha == 0] = 0.0
-    darkness = np.clip(darkness, 0.0, 1.0) ** gamma
-    sigma = max(pitch / 2.0, 0.5)
-    return cv2.GaussianBlur(darkness, (0, 0), sigmaX=sigma, sigmaY=sigma,
-                            borderType=cv2.BORDER_REPLICATE)
 
 
 def spiral_halftone(darkness, pitch=5.0, amplitude=0.9, wavelength=None,
@@ -107,46 +80,13 @@ def spiral_halftone(darkness, pitch=5.0, amplitude=0.9, wavelength=None,
     return [pts[a:e] for a, e in zip(edges[::2], edges[1::2]) if e - a >= 2]
 
 
-def resize_to_max(img, max_sz):
-    scale = min(max_sz / img.shape[0], max_sz / img.shape[1])
-    return cv2.resize(img, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
-
-
-def to_gray(img):
-    """(gray, alpha or None) from an OpenCV image of any channel count."""
-    alpha = None
-    if img.ndim == 3 and img.shape[2] == 4:
-        alpha = img[:, :, 3]
-        img = img[:, :, :3]
-    if img.ndim == 3:
-        img = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-    return img, alpha
-
-
 def spiral_img(document, filename, max_size, pitch, amplitude, wavelength, gamma,
                cover, layer):
     """ The body of the `spiral_img` command (defined in cli.py) """
-    import click
-    import vpype as vp
     import vpype_cli
 
-    img = cv2.imread(filename, cv2.IMREAD_UNCHANGED)
-    if img is None:
-        raise click.BadParameter(f"cannot read image {filename}")
-    gray, alpha = to_gray(img)
-    small = resize_to_max(gray, max_size)
-    small_alpha = resize_to_max(alpha, max_size) if alpha is not None else None
-    scale_to_orig = gray.shape[0] / float(small.shape[0])
-
-    darkness = darkness_map(small, pitch, gamma=gamma, alpha=small_alpha)
-    paths = spiral_halftone(darkness, pitch=pitch, amplitude=amplitude,
+    src = SourceImage(filename, max_size)
+    paths = spiral_halftone(src.darkness(pitch, gamma), pitch=pitch, amplitude=amplitude,
                             wavelength=wavelength, cover=cover)
-
-    lc = vp.LineCollection()
-    for path in paths:
-        path = scale_to_orig * path
-        lc.append(path[:, 0] + path[:, 1] * 1.j)
-    document.add(lc, vpype_cli.single_to_layer_id(layer, document))
-    document.extend_page_size((float(img.shape[1]), float(img.shape[0])))
-    document.add_to_sources(filename)
-    return document
+    src.add_paths(document, paths, vpype_cli.single_to_layer_id(layer, document))
+    return src.finish(document)

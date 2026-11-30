@@ -9,10 +9,7 @@ import math
 
 import numpy as np
 
-from .spiral import darkness_map, resize_to_max, sample_bilinear, to_gray
-
-# Classic halftone screen angles (degrees), added to --angle
-CMYK_ANGLES = (15.0, 75.0, 0.0, 45.0)
+from .imaging import CMYK_ANGLES, SourceImage, sample_bilinear
 
 
 def _clip_interval(p0, u, W, H):
@@ -88,37 +85,15 @@ def squiggle_lines(darkness, pitch=5.0, amplitude=0.9, wavelength=None, angle=0.
 def squiggle_img(document, filename, pitch, amplitude, wavelength, angle, gamma,
                  max_size, connect, cmyk, layer):
     """ The body of the `squiggle_img` command (defined in cli.py) """
-    import click
-    import cv2
-    import vpype as vp
     import vpype_cli
 
-    img = cv2.imread(filename, cv2.IMREAD_UNCHANGED)
-    if img is None:
-        raise click.BadParameter(f"cannot read image {filename}")
-    gray, alpha = to_gray(img)
-    small_alpha = resize_to_max(alpha, max_size) if alpha is not None else None
-    if cmyk:
-        if img.ndim != 3 or img.shape[2] < 3:
-            raise click.BadParameter("--cmyk needs a colour image")
-        from .vpype_flow_imager import split_cmyk
-        channels = [ch[:, :, 0] for ch in split_cmyk(img.copy())]
-        angles = [angle + a for a in CMYK_ANGLES]
-    else:
-        channels = [gray]
-        angles = [angle]
-
+    src = SourceImage(filename, max_size)
+    channels = src.channels(cmyk)
+    angles = [angle + a for a in CMYK_ANGLES] if cmyk else [angle]
     target = vpype_cli.single_to_layer_id(layer, document)
     for i, (channel, ang) in enumerate(zip(channels, angles)):
-        small = resize_to_max(channel, max_size)
-        scale_to_orig = channel.shape[0] / float(small.shape[0])
-        darkness = darkness_map(small, pitch, gamma=gamma, alpha=small_alpha)
-        lc = vp.LineCollection()
-        for path in squiggle_lines(darkness, pitch=pitch, amplitude=amplitude,
-                                   wavelength=wavelength, angle=ang, connect=connect):
-            path = scale_to_orig * path
-            lc.append(path[:, 0] + path[:, 1] * 1.j)
-        document.add(lc, target + i)
-    document.extend_page_size((float(img.shape[1]), float(img.shape[0])))
-    document.add_to_sources(filename)
-    return document
+        paths = squiggle_lines(src.darkness(pitch, gamma, channel=channel), pitch=pitch,
+                               amplitude=amplitude, wavelength=wavelength, angle=ang,
+                               connect=connect)
+        src.add_paths(document, paths, target + i)
+    return src.finish(document)
