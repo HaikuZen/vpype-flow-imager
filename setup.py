@@ -38,5 +38,6 @@ setup(
             vpype_flow_imager=vpype_flow_imager.cli:vpype_flow_imager
             spiral_img=vpype_flow_imager.cli:spiral_img
             tsp_img=vpype_flow_imager.cli:tsp_img
+            squiggle_img=vpype_flow_imager.cli:squiggle_img
         ''',
 )

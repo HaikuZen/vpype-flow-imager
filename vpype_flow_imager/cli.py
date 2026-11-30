@@ -227,3 +227,52 @@ def tsp_img(document, **kwargs):
 
 
 tsp_img.help_group = "Plugins"
+
+
+@click.command("squiggle_img", context_settings={'show_default': True})
+@click.argument("filename", type=vpype_cli.PathType(exists=True))
+@click.option(
+    "-p", "--pitch", default=5, type=vpype_cli.LengthType(),
+    help="Distance between the lines (in pixels of the resized image).")
+@click.option(
+    "-a", "--amplitude", default=0.9, type=vpype_cli.FloatType(),
+    help="Squiggle half-width in black areas, as a fraction of half the pitch "
+         "(1: touching the neighbouring lines).")
+@click.option(
+    "-w", "--wavelength", default=None, type=vpype_cli.LengthType(),
+    help="Squiggle wavelength along the line (in pixels of the resized image). "
+         "Default: half the pitch.")
+@click.option(
+    "--angle", default=0, type=vpype_cli.AngleType(),
+    help="Direction of the lines (0: horizontal, counterclockwise). With --cmyk, "
+         "added to each ink's screen angle.")
+@click.option(
+    "-g", "--gamma", default=1.0, type=vpype_cli.FloatType(),
+    help="Darkness is raised to this power: >1 lightens mid-tones, <1 darkens them.")
+@click.option(
+    "--max_size", default=800, type=vpype_cli.LengthType(),
+    help="The input image will be rescaled to have sides at most max_size px")
+@click.option(
+    "-c", "--connect", is_flag=True,
+    help="Join the lines, alternating their direction, into a single line per layer.")
+@click.option(
+    "--cmyk", is_flag=True,
+    help="Split the image into CMYK inks, each drawn at its own angle (C 15, M 75, "
+         "Y 0, K 45 degrees) into consecutively numbered layers starting from "
+         "`layer`.")
+@click.option(
+    "-l", "--layer", type=vpype_cli.LayerType(accept_new=True), default=None,
+    help="Target layer or 'new'. With --cmyk, the first (cyan) layer.")
+@vpype_cli.global_processor
+def squiggle_img(document, **kwargs):
+    """
+    Squiggle lines: parallel lines that squiggle where the image is dark.
+
+    The squiggle amplitude follows the image darkness. The lines are in the
+    coordinates of the input image.
+    """
+    from .squiggle import squiggle_img as run
+    return run(document, **kwargs)
+
+
+squiggle_img.help_group = "Plugins"

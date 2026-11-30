@@ -23,6 +23,11 @@ bit-identical to 1.1.0 for the same seed.
   points (weighted Voronoi stippling with density ~ darkness squared, Hilbert-order
   tour improved by 2-opt, numba-compiled when available). Options: `--points`,
   `--iterations`, `--gamma`, `--max_size`, `--seed`, `--layer`.
+- `squiggle_img` command: parallel lines at any angle that squiggle where the image
+  is dark; `--connect` joins them into one line, `--cmyk` draws one layer per ink at
+  the classic screen angles (C 15, M 75, Y 0, K 45 degrees). Options: `--pitch`,
+  `--amplitude`, `--wavelength`, `--angle`, `--gamma`, `--max_size`, `--connect`,
+  `--cmyk`, `--layer`.
 - `scipy` is now listed as a dependency (it was already used, via scikit-image).
 
 ### Changed

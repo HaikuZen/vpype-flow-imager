@@ -2,13 +2,15 @@
 
 <img src="https://github.com/serycjon/vpype-flow-imager/blob/master/examples/coffee.jpg?raw=true" width="300" /> <img src="https://github.com/serycjon/vpype-flow-imager/blob/master/examples/coffee_out.png?raw=true" width="300" />
 
-[`vpype`](https://github.com/abey79/vpype) plug-in to convert images to line art for pen plotters. It adds three commands:
+[`vpype`](https://github.com/abey79/vpype) plug-in to convert images to line art for pen plotters. It adds four commands:
 
 * `flow_img` - flow field line art, inspired by Sean M. Puckett's work and the "Creating evenly-spaced streamlines of arbitrary density" paper by Jobard and Lefer (above).
 * `spiral_img` - a single-line spiral halftone, see [Spiral halftone](#spiral-halftone).
 * `tsp_img` - TSP art: one continuous, non-crossing line through stipple points, see [TSP art](#tsp-art).
+* `squiggle_img` - parallel lines that squiggle where the image is dark, optionally as a CMYK colour halftone, see [Squiggle lines](#squiggle-lines).
 
 <img src="examples/coffee_spiral.png" width="300" /> <img src="examples/coffee_tsp.png" width="300" />
+<img src="examples/coffee_squiggle.png" width="300" /> <img src="examples/coffee_squiggle_cmyk.jpg" width="300" />
 
 ## Getting Started
 
@@ -127,9 +129,9 @@ $ pipx inject vpype 'git+https://github.com/serycjon/vpype-flow-imager.git#egg=v
 
 If you still get errors, feel free to create an issue here on github, or ask around at the ([drawingbots discord](https://discordapp.com/invite/XHP3dBg)).
 
-`vpype spiral_img --help` and `vpype tsp_img --help` show the options of the other two commands (also listed in [Spiral halftone](#spiral-halftone) and [TSP art](#tsp-art)).
+`vpype spiral_img --help`, `vpype tsp_img --help` and `vpype squiggle_img --help` show the options of the other commands (also listed in [Spiral halftone](#spiral-halftone), [TSP art](#tsp-art) and [Squiggle lines](#squiggle-lines)).
 
-To create a SVG, combine the `flow_img` (or `spiral_img`, `tsp_img`) command with the `write` command (check `vpype`'s documentation for more
+To create a SVG, combine the `flow_img` (or `spiral_img`, `tsp_img`, `squiggle_img`) command with the `write` command (check `vpype`'s documentation for more
 information). Here is an example:
 
 ```bash
@@ -329,6 +331,79 @@ Tips:
 * Fewer `--iterations` are faster but leave the points more clumped; 30 is plenty for most images.
 * Without `--seed`, the result follows vpype's global seed (`vpype -s 42 tsp_img ...`).
 
+## Squiggle lines
+
+`squiggle_img` draws parallel lines that squiggle sideways where the image is dark: the same tone-to-squiggle mapping as `spiral_img`, on straight lines at any angle.
+
+```bash
+$ vpype squiggle_img examples/coffee.jpg write coffee_squiggle.svg show
+```
+
+<img src="examples/coffee_squiggle.png" width="300" />
+
+With `--cmyk`, the image is split into cyan, magenta, yellow and black, each drawn in its own layer at its own angle (15, 75, 0 and 45 degrees, the screen angles of colour printing, which avoid moiré between the inks). Plot each layer with the matching pen:
+
+```bash
+$ vpype squiggle_img --cmyk examples/coffee.jpg write --layer-label "Pen%d" coffee_squiggle_cmyk.svg show
+```
+
+<img src="examples/coffee_squiggle_cmyk.jpg" width="300" />
+
+(a simulation of the four inks on paper)
+
+More examples:
+```bash
+# finer, diagonal lines
+$ vpype squiggle_img -p 3 --angle 45 photo.jpg write out.svg
+
+# one continuous line: the lines joined back and forth
+$ vpype squiggle_img --connect photo.jpg write out.svg
+
+# ready to plot: fit on A4 with a 1 cm margin, drop the redundant points
+$ vpype squiggle_img photo.jpg layout -m 1cm a4 linesimplify write out.svg
+```
+
+Options:
+```
+Usage: vpype squiggle_img [OPTIONS] FILENAME
+
+  Squiggle lines: parallel lines that squiggle where the image is dark.
+
+  The squiggle amplitude follows the image darkness. The lines are in the
+  coordinates of the input image.
+
+Options:
+  -p, --pitch LENGTH       Distance between the lines (in pixels of the
+                           resized image).  [default: 5]
+  -a, --amplitude NUMBER   Squiggle half-width in black areas, as a fraction
+                           of half the pitch (1: touching the neighbouring
+                           lines).  [default: 0.9]
+  -w, --wavelength LENGTH  Squiggle wavelength along the line (in pixels of
+                           the resized image). Default: half the pitch.
+  --angle ANGLE            Direction of the lines (0: horizontal,
+                           counterclockwise). With --cmyk, added to each ink's
+                           screen angle.  [default: 0]
+  -g, --gamma NUMBER       Darkness is raised to this power: >1 lightens mid-
+                           tones, <1 darkens them.  [default: 1.0]
+  --max_size LENGTH        The input image will be rescaled to have sides at
+                           most max_size px  [default: 800]
+  -c, --connect            Join the lines, alternating their direction, into a
+                           single line per layer.
+  --cmyk                   Split the image into CMYK inks, each drawn at its
+                           own angle (C 15, M 75, Y 0, K 45 degrees) into
+                           consecutively numbered layers starting from
+                           `layer`.
+  -l, --layer LID          Target layer or 'new'. With --cmyk, the first
+                           (cyan) layer.
+  --help                   Show this message and exit.
+```
+
+Tips:
+* `--pitch`, `--amplitude`, `--wavelength` and `--gamma` work as for `spiral_img` (see [Spiral halftone](#spiral-halftone)); the same rule of thumb gives the line spacing on paper.
+* The lines have many points: ~270k for `coffee.jpg` at the defaults. `linesimplify` reduces them a lot (to ~69k on A4) without visible change.
+* `--connect` adds short joining segments at the image border, which show on the plot; leave it off when pen lifts are not a problem.
+* With `--cmyk`, `--angle` rotates all four screens together.
+
 ## Development
 
 Install from a clone in editable mode, with the test dependencies:
@@ -344,7 +419,7 @@ $ uv pip install -e '.[all,test]'
 Then either activate it (`source .venv/bin/activate`, or `.venv\Scripts\activate` on Windows) or prefix commands with `uv run`, e.g. `uv run pytest tests` or `uv run vpype flow_img examples/coffee.jpg show`.
 If `hnswlib` fails to build (it needs a C++ compiler), install `'.[fast,test]'` instead; it is only needed for `--hnsw_searcher`.
 
-The `flow_img`, `spiral_img` and `tsp_img` commands are defined in `vpype_flow_imager/cli.py`, which vpype imports on every command; it only imports click and vpype, and loads the drawing code (`vpype_flow_imager.py` with numba, OpenCV, ...; `spiral.py`; `tsp.py`) only when a command runs. Keep heavy imports out of it. After changing the plugin entry point in `setup.py`, reinstall (`pip install -e .`) so that vpype finds it.
+The `flow_img`, `spiral_img`, `tsp_img` and `squiggle_img` commands are defined in `vpype_flow_imager/cli.py`, which vpype imports on every command; it only imports click and vpype, and loads the drawing code (`vpype_flow_imager.py` with numba, OpenCV, ...; `spiral.py`; `tsp.py`; `squiggle.py`) only when a command runs. Keep heavy imports out of it. After changing the plugin entry point in `setup.py`, reinstall (`pip install -e .`) so that vpype finds it.
 
 Run the tests:
 ```bash
