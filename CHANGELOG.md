@@ -14,6 +14,12 @@ Faster again with `numba`: an 800px image now takes well under a second to draw.
 (Same machine as below, Python 3.12; `benchmarks/results/step6_800.txt`.) The output is
 bit-identical to 1.1.0 for the same seed.
 
+### Added
+
+- `spiral_img` command: single-line spiral halftone ("squiggle spiral"). The squiggle
+  amplitude follows the image darkness. Options: `--pitch`, `--amplitude`,
+  `--wavelength`, `--gamma`, `--max_size`, `--cover`, `--layer`.
+
 ### Changed
 
 - Every vpype command starts ~0.5 s faster with this plugin installed: the `flow_img`

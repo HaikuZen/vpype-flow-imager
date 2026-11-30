@@ -35,5 +35,6 @@ setup(
     entry_points='''
             [vpype.plugins]
             vpype_flow_imager=vpype_flow_imager.cli:vpype_flow_imager
+            spiral_img=vpype_flow_imager.cli:spiral_img
         ''',
 )

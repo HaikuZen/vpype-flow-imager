@@ -197,6 +197,48 @@ Starting from the most interesting / useful:
 
 (feel free to create a pull request with better documentation)
 
+## Spiral halftone
+
+The plug-in also adds `spiral_img`: a single-line spiral halftone. One Archimedean spiral runs from the image centre outwards and squiggles sideways where the image is dark, so darker areas get more ink. It needs no `numba` and takes well under a second.
+
+```bash
+$ vpype spiral_img examples/coffee.jpg write coffee_spiral.svg show
+```
+
+```
+Usage: vpype spiral_img [OPTIONS] FILENAME
+
+  Single-line spiral halftone of an image.
+
+  One Archimedean spiral from the image centre, squiggling more where the
+  image is darker. The lines are in the coordinates of the input image.
+
+Options:
+  -p, --pitch LENGTH       Distance between the turns of the spiral (in pixels
+                           of the resized image).  [default: 5]
+  -a, --amplitude NUMBER   Squiggle half-width in black areas, as a fraction
+                           of half the pitch (1: touching the neighbouring
+                           turns).  [default: 0.9]
+  -w, --wavelength LENGTH  Squiggle wavelength along the line (in pixels of
+                           the resized image). Default: half the pitch.
+  -g, --gamma NUMBER       Darkness is raised to this power: >1 lightens mid-
+                           tones, <1 darkens them.  [default: 1.0]
+  --max_size LENGTH        The input image will be rescaled to have sides at
+                           most max_size px  [default: 800]
+  -c, --cover              Extend the spiral to the image corners, cut at the
+                           image border (several lines), instead of a single
+                           line inside the inscribed circle.
+  -l, --layer LID          Target layer or 'new'.
+  --help                   Show this message and exit.
+```
+
+Tips:
+* `--pitch` sets the overall scale: smaller pitch means more turns, more detail and a longer plot.
+* A shorter `--wavelength` gives more contrast (more ink in dark areas) but more points; at the default `pitch / 2` a black area gets about 3.7 times as much line as a white one.
+* `--gamma` above 1 keeps mid-tones lighter; below 1 makes them darker.
+* By default the result is one continuous line inside the inscribed circle; `--cover` fills the whole rectangle but cuts the spiral into several lines at the image border.
+* The line has many points in light areas, where it is nearly straight; `linesimplify` reduces them without visible change.
+
 ## Development
 
 Install from a clone in editable mode, with the test dependencies:

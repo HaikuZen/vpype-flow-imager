@@ -148,3 +148,44 @@ def vpype_flow_imager(document, **kwargs):
 
 
 vpype_flow_imager.help_group = "Plugins"
+
+
+@click.command("spiral_img", context_settings={'show_default': True})
+@click.argument("filename", type=vpype_cli.PathType(exists=True))
+@click.option(
+    "-p", "--pitch", default=5, type=vpype_cli.LengthType(),
+    help="Distance between the turns of the spiral (in pixels of the resized image).")
+@click.option(
+    "-a", "--amplitude", default=0.9, type=vpype_cli.FloatType(),
+    help="Squiggle half-width in black areas, as a fraction of half the pitch "
+         "(1: touching the neighbouring turns).")
+@click.option(
+    "-w", "--wavelength", default=None, type=vpype_cli.LengthType(),
+    help="Squiggle wavelength along the line (in pixels of the resized image). "
+         "Default: half the pitch.")
+@click.option(
+    "-g", "--gamma", default=1.0, type=vpype_cli.FloatType(),
+    help="Darkness is raised to this power: >1 lightens mid-tones, <1 darkens them.")
+@click.option(
+    "--max_size", default=800, type=vpype_cli.LengthType(),
+    help="The input image will be rescaled to have sides at most max_size px")
+@click.option(
+    "-c", "--cover", is_flag=True,
+    help="Extend the spiral to the image corners, cut at the image border (several "
+         "lines), instead of a single line inside the inscribed circle.")
+@click.option(
+    "-l", "--layer", type=vpype_cli.LayerType(accept_new=True), default=None,
+    help="Target layer or 'new'.")
+@vpype_cli.global_processor
+def spiral_img(document, **kwargs):
+    """
+    Single-line spiral halftone of an image.
+
+    One Archimedean spiral from the image centre, squiggling more where the image
+    is darker. The lines are in the coordinates of the input image.
+    """
+    from .spiral import spiral_img as run
+    return run(document, **kwargs)
+
+
+spiral_img.help_group = "Plugins"
