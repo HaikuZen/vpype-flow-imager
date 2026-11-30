@@ -33,6 +33,10 @@ bit-identical to 1.1.0 for the same seed.
   without a seam. `--cover` fills the frame with arcs, `--connect` joins the rings
   into one line. Options: `--pitch`, `--amplitude`, `--wavelength`, `--center`,
   `--gamma`, `--max_size`, `--cover`, `--connect`, `--layer`.
+- `waves_img` command: horizontal lines pushed up where the image is dark ("joy
+  plot"), with hidden-line removal: drawn front to back against the running
+  horizon, cut exactly where lines cross. Options: `--pitch`, `--height`, `--gamma`,
+  `--invert`, `--max_size`, `--occlude/--no_occlude`, `--layer`.
 - `scipy` is now listed as a dependency (it was already used, via scikit-image).
 
 ### Changed

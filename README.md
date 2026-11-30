@@ -2,17 +2,18 @@
 
 <img src="https://github.com/serycjon/vpype-flow-imager/blob/master/examples/coffee.jpg?raw=true" width="300" /> <img src="https://github.com/serycjon/vpype-flow-imager/blob/master/examples/coffee_out.png?raw=true" width="300" />
 
-[`vpype`](https://github.com/abey79/vpype) plug-in to convert images to line art for pen plotters. It adds five commands:
+[`vpype`](https://github.com/abey79/vpype) plug-in to convert images to line art for pen plotters. It adds six commands:
 
 * `flow_img` - flow field line art, inspired by Sean M. Puckett's work and the "Creating evenly-spaced streamlines of arbitrary density" paper by Jobard and Lefer (above).
 * `spiral_img` - a single-line spiral halftone, see [Spiral halftone](#spiral-halftone).
 * `tsp_img` - TSP art: one continuous, non-crossing line through stipple points, see [TSP art](#tsp-art).
 * `squiggle_img` - parallel lines that squiggle where the image is dark, optionally as a CMYK colour halftone, see [Squiggle lines](#squiggle-lines).
 * `circles_img` - concentric circles that squiggle where the image is dark, around any centre, see [Concentric circles](#concentric-circles).
+* `waves_img` - horizontal lines pushed up where the image is dark, hiding the lines behind them like a mountain range, see [Waves](#waves).
 
 <img src="examples/coffee_spiral.png" width="300" /> <img src="examples/coffee_tsp.png" width="300" />
 <img src="examples/coffee_squiggle.png" width="300" /> <img src="examples/coffee_squiggle_cmyk.jpg" width="300" />
-<img src="examples/coffee_circles.png" width="300" />
+<img src="examples/coffee_circles.png" width="300" /> <img src="examples/coffee_waves.png" width="300" />
 
 ## Getting Started
 
@@ -131,9 +132,9 @@ $ pipx inject vpype 'git+https://github.com/serycjon/vpype-flow-imager.git#egg=v
 
 If you still get errors, feel free to create an issue here on github, or ask around at the ([drawingbots discord](https://discordapp.com/invite/XHP3dBg)).
 
-`vpype spiral_img --help`, `vpype tsp_img --help`, `vpype squiggle_img --help` and `vpype circles_img --help` show the options of the other commands (also listed in [Spiral halftone](#spiral-halftone), [TSP art](#tsp-art), [Squiggle lines](#squiggle-lines) and [Concentric circles](#concentric-circles)).
+`vpype spiral_img --help`, `vpype tsp_img --help`, `vpype squiggle_img --help`, `vpype circles_img --help` and `vpype waves_img --help` show the options of the other commands (also listed in [Spiral halftone](#spiral-halftone), [TSP art](#tsp-art), [Squiggle lines](#squiggle-lines), [Concentric circles](#concentric-circles) and [Waves](#waves)).
 
-To create a SVG, combine the `flow_img` (or `spiral_img`, `tsp_img`, `squiggle_img`, `circles_img`) command with the `write` command (check `vpype`'s documentation for more
+To create a SVG, combine the `flow_img` (or `spiral_img`, `tsp_img`, `squiggle_img`, `circles_img`, `waves_img`) command with the `write` command (check `vpype`'s documentation for more
 information). Here is an example:
 
 ```bash
@@ -470,6 +471,62 @@ Tips:
 * Each ring is a separate line, so the pen lifts between rings. `--connect` joins them with short radial steps into one line, but the steps line up into a visible ray from the centre; for a single line without it, use `spiral_img`.
 * `linesimplify` reduces the points a lot (for `coffee.jpg` on A4: from 139k to 36k segments) without visible change.
 
+## Waves
+
+`waves_img` draws horizontal lines that rise where the image is dark, like a mountain range or the cover of Joy Division's *Unknown Pleasures* (a "joy plot"). Each line follows one image row. The lines are drawn from the front (bottom) to the back, and the parts of a line that fall behind the lines in front of it are hidden, so dark areas look like solid relief.
+
+```bash
+$ vpype waves_img examples/coffee.jpg write coffee_waves.svg show
+```
+
+<img src="examples/coffee_waves.png" width="300" />
+
+More examples:
+```bash
+# fewer, taller waves
+$ vpype waves_img -p 8 -h 10 photo.jpg write out.svg
+
+# peaks for bright areas (e.g. a light subject on a dark background)
+$ vpype waves_img -i photo.jpg write out.svg
+
+# ready to plot: fit on A4 with a 1 cm margin, drop the redundant points
+$ vpype waves_img photo.jpg layout -m 1cm a4 linesimplify write out.svg
+```
+
+Options:
+```
+Usage: vpype waves_img [OPTIONS] FILENAME
+
+  Waves: horizontal lines pushed up where the image is dark.
+
+  Like a mountain range or a "joy plot": each line follows an image row and
+  hides the lines behind it. The lines are in the coordinates of the input
+  image.
+
+Options:
+  -p, --pitch LENGTH        Distance between the lines (in pixels of the
+                            resized image).  [default: 6]
+  -h, --height NUMBER       Largest rise of a line (in black areas), in
+                            multiples of the pitch.  [default: 6.0]
+  -g, --gamma NUMBER        Darkness is raised to this power: >1 lowers mid-
+                            tone peaks, <1 raises them.  [default: 1.0]
+  -i, --invert              Raise the lines in bright areas instead of dark
+                            ones.
+  --max_size LENGTH         The input image will be rescaled to have sides at
+                            most max_size px  [default: 800]
+  --occlude / --no_occlude  Hide the parts of lines that are behind the lines
+                            in front of them.  [default: occlude]
+  -l, --layer LID           Target layer or 'new'.
+  --help                    Show this message and exit.
+```
+
+Tips:
+* `--height` is in multiples of `--pitch`: the default 6 lets a black area rise six lines high. Larger values give more dramatic relief and more hidden lines; with small values (below ~1) the lines hardly ever overlap.
+* The baselines fill the image height minus room for the highest peaks, so the drawing stays inside the image while every image row is still sampled.
+* Unlike the other commands, the waves show the image as relief rather than as tone: the amount of ink does not follow the darkness. They work best on images with clear shapes.
+* `--no_occlude` draws every line in full, as see-through waves.
+* `linesimplify` reduces the points a lot (for `coffee.jpg` on A4: from 65k to 7k segments) without visible change.
+
 ## Development
 
 Install from a clone in editable mode, with the test dependencies:
@@ -485,7 +542,7 @@ $ uv pip install -e '.[all,test]'
 Then either activate it (`source .venv/bin/activate`, or `.venv\Scripts\activate` on Windows) or prefix commands with `uv run`, e.g. `uv run pytest tests` or `uv run vpype flow_img examples/coffee.jpg show`.
 If `hnswlib` fails to build (it needs a C++ compiler), install `'.[fast,test]'` instead; it is only needed for `--hnsw_searcher`.
 
-The `flow_img`, `spiral_img`, `tsp_img`, `squiggle_img` and `circles_img` commands are defined in `vpype_flow_imager/cli.py`, which vpype imports on every command; it only imports click and vpype, and loads the drawing code (`vpype_flow_imager.py` with numba, OpenCV, ...; `spiral.py`; `tsp.py`; `squiggle.py`; `circles.py`) only when a command runs. Keep heavy imports out of it. After changing the plugin entry point in `setup.py`, reinstall (`pip install -e .`) so that vpype finds it.
+The `flow_img`, `spiral_img`, `tsp_img`, `squiggle_img`, `circles_img` and `waves_img` commands are defined in `vpype_flow_imager/cli.py`, which vpype imports on every command; it only imports click and vpype, and loads the drawing code (`vpype_flow_imager.py` with numba, OpenCV, ...; `spiral.py`; `tsp.py`; `squiggle.py`; `circles.py`; `waves.py`) only when a command runs. Keep heavy imports out of it. After changing the plugin entry point in `setup.py`, reinstall (`pip install -e .`) so that vpype finds it.
 
 Run the tests:
 ```bash

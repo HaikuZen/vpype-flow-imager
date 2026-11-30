@@ -40,5 +40,6 @@ setup(
             tsp_img=vpype_flow_imager.cli:tsp_img
             squiggle_img=vpype_flow_imager.cli:squiggle_img
             circles_img=vpype_flow_imager.cli:circles_img
+            waves_img=vpype_flow_imager.cli:waves_img
         ''',
 )

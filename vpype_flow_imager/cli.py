@@ -325,3 +325,42 @@ def circles_img(document, **kwargs):
 
 
 circles_img.help_group = "Plugins"
+
+
+@click.command("waves_img", context_settings={'show_default': True})
+@click.argument("filename", type=vpype_cli.PathType(exists=True))
+@click.option(
+    "-p", "--pitch", default=6, type=vpype_cli.LengthType(),
+    help="Distance between the lines (in pixels of the resized image).")
+@click.option(
+    "-h", "--height", default=6.0, type=vpype_cli.FloatType(),
+    help="Largest rise of a line (in black areas), in multiples of the pitch.")
+@click.option(
+    "-g", "--gamma", default=1.0, type=vpype_cli.FloatType(),
+    help="Darkness is raised to this power: >1 lowers mid-tone peaks, <1 raises them.")
+@click.option(
+    "-i", "--invert", is_flag=True,
+    help="Raise the lines in bright areas instead of dark ones.")
+@click.option(
+    "--max_size", default=800, type=vpype_cli.LengthType(),
+    help="The input image will be rescaled to have sides at most max_size px")
+@click.option(
+    "--occlude/--no_occlude", default=True,
+    help="Hide the parts of lines that are behind the lines in front of them.")
+@click.option(
+    "-l", "--layer", type=vpype_cli.LayerType(accept_new=True), default=None,
+    help="Target layer or 'new'.")
+@vpype_cli.global_processor
+def waves_img(document, **kwargs):
+    """
+    Waves: horizontal lines pushed up where the image is dark.
+
+    Like a mountain range or a "joy plot": each line follows an image row and
+    hides the lines behind it. The lines are in the coordinates of the input
+    image.
+    """
+    from .waves import waves_img as run
+    return run(document, **kwargs)
+
+
+waves_img.help_group = "Plugins"
