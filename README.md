@@ -212,6 +212,8 @@ $ uv pip install -e '.[all,test]'
 Then either activate it (`source .venv/bin/activate`, or `.venv\Scripts\activate` on Windows) or prefix commands with `uv run`, e.g. `uv run pytest tests` or `uv run vpype flow_img examples/coffee.jpg show`.
 If `hnswlib` fails to build (it needs a C++ compiler), install `'.[fast,test]'` instead; it is only needed for `--hnsw_searcher`.
 
+The `flow_img` command is defined in `vpype_flow_imager/cli.py`, which vpype imports on every command; it only imports click and vpype, and loads the drawing code (`vpype_flow_imager.py`, numba, OpenCV, ...) when `flow_img` runs. Keep heavy imports out of it. After changing the plugin entry point in `setup.py`, reinstall (`pip install -e .`) so that vpype finds it.
+
 Run the tests:
 ```bash
 $ pytest tests

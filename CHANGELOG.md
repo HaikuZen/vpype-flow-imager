@@ -16,6 +16,12 @@ bit-identical to 1.1.0 for the same seed.
 
 ### Changed
 
+- Every vpype command starts ~0.5 s faster with this plugin installed: the `flow_img`
+  command now lives in a lightweight module (`vpype_flow_imager.cli`, the new plugin
+  entry point), and numba, OpenCV etc. are only imported when `flow_img` runs.
+  `vpype --help` went from 1.97 s to 1.45 s. Editable installs must be reinstalled to
+  pick up the new entry point; `vpype_flow_imager.vpype_flow_imager.vpype_flow_imager`
+  still works.
 - `--jobs` is no longer recommended for large images: with `numba`, starting a process
   takes longer than drawing a layer. `--cmyk -j 0` was slower than the default at 800px
   (5.4 s vs 2.2 s) and at 4000px (81 s vs 70 s), and 8% faster at 2000px.

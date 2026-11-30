@@ -1,0 +1,150 @@
+"""The `flow_img` vpype command.
+
+vpype imports every plugin on every command, so this module imports only click and
+vpype. The drawing code and its heavy dependencies (numba, OpenCV, ...) are loaded
+when `flow_img` actually runs.
+"""
+import click
+import vpype_cli
+
+
+@click.command("flow_img", context_settings={'show_default': True})
+@click.argument("filename", type=vpype_cli.PathType(exists=True))
+@click.option(
+    "-fi",
+    "--flow_image",
+    type=vpype_cli.PathType(exists=True),
+    help="An image to use for the flow field. X and Y components of the flow vector "
+         "are encoded in the red and green channels, as in a normal map. "
+         "Must be the same size as the main input image. It might work if they have "
+         "exactly the same aspect ratio.",
+)
+@click.option(
+    "-nc",
+    "--noise_coeff",
+    default=0.001,
+    type=vpype_cli.FloatType(),
+    help=("Simplex noise coordinate multiplier. "
+          "The smaller, the smoother the flow field."),
+)
+@click.option(
+    "-nf",
+    "--n_fields",
+    default=1,
+    type=vpype_cli.IntegerType(),
+    help="Number of rotated copies of the flow field",
+)
+@click.option(
+    "-ms",
+    "--min_sep",
+    default=0.8,
+    type=vpype_cli.LengthType(),
+    help="Minimum flowline separation",
+)
+@click.option(
+    "-Ms",
+    "--max_sep",
+    default=10,
+    type=vpype_cli.LengthType(),
+    help="Maximum flowline separation",
+)
+@click.option(
+    "-ml",
+    "--min_length",
+    default=0,
+    type=vpype_cli.LengthType(),
+    help="Minimum flowline length",
+)
+@click.option(
+    "-Ml",
+    "--max_length",
+    default=40,
+    type=vpype_cli.LengthType(),
+    help="Maximum flowline length",
+)
+@click.option(
+    "--max_size",
+    default=800,
+    type=vpype_cli.LengthType(),
+    help="The input image will be rescaled to have sides at most max_size px",
+)
+@click.option(
+    "--search_ef",
+    "-ef",
+    default=50,
+    type=vpype_cli.IntegerType(),
+    help="HNSWlib search ef (higher -> more accurate, but slower). "
+         "Only used with --hnsw_searcher",
+)
+@click.option(
+    "-s", "--seed", type=vpype_cli.IntegerType(), help="PRNG seed (overriding vpype seed)"
+)
+@click.option(
+    "-fs", "--flow_seed", type=vpype_cli.IntegerType(),
+    help="Flow field PRNG seed (overriding the main `--seed`)"
+)
+@click.option(
+    "-tf", "--test_frequency", type=vpype_cli.FloatType(), default=2,
+    help="Number of separation tests per current flowline separation",
+)
+@click.option(
+    "-f", "--field_type",
+    type=vpype_cli.ChoiceType(['noise', 'curl_noise'], case_sensitive=False),
+    help="flow field type [default: noise]")
+@click.option(
+    "--transparent_val", type=click.IntRange(0, 255), default=127,
+    help="Value to replace transparent pixels")
+@click.option(
+    "-tm", "--transparent_mask", is_flag=True,
+    help="Remove lines from transparent parts of the source image.")
+@click.option(
+    "-efm", "--edge_field_multiplier", type=vpype_cli.FloatType(), default=None,
+    help="flow along image edges")
+@click.option(
+    "-dfm", "--dark_field_multiplier", type=vpype_cli.FloatType(), default=None,
+    help="flow swirling around dark image areas")
+@click.option(
+    "-kdt", "--kdtree_searcher", is_flag=True,
+    help="Use the pure-Python kd-tree nearest neighbor search (exact, but much slower "
+         "than the default grid searcher)")
+@click.option(
+    "-hnsw", "--hnsw_searcher", is_flag=True,
+    help="Use approximate nearest neighbor search with hnswlib (the default before "
+         "version 1.1; use it to reproduce drawings made with older versions)")
+@click.option(
+    "--no_jit", is_flag=True,
+    help="Do not use the numba-compiled tracer even if numba is installed "
+         "(the result is the same, just slower)")
+@click.option(
+    "-j", "--jobs", type=vpype_cli.IntegerType(), default=1,
+    help="Number of layers (with --cmyk) to draw in parallel processes; 0 for one "
+         "per layer, at most the number of CPU cores. Starting a process takes "
+         "longer than drawing a layer, so this is usually slower than the default; "
+         "it may help on machines with many cores. The result is the same for any "
+         "value.")
+@click.option(
+    "--cmyk", is_flag=True,
+    help="Split image to CMYK and process each channel separately.  The results are in consecutively numbered layers, starting from `layer`.  See --jobs to draw the channels in parallel.")
+@click.option(
+    "--rotate", type=vpype_cli.FloatType(), default=0, metavar='DEGREES',
+    help="rotate the flow field")
+@click.option(
+        "-l",
+        "--layer",
+        type=vpype_cli.LayerType(accept_new=True),
+        default=None,
+        help="Target layer or 'new'.  When CMYK enabled, this indicates the first (cyan) layer.",
+    )
+@vpype_cli.global_processor
+def vpype_flow_imager(document, **kwargs):
+    """
+    Generate flowline representation from an image.
+
+    The generated flowlines are in the coordinates of the input image,
+    resized to have dimensions at most `--max_size` pixels.
+    """
+    from .vpype_flow_imager import flow_img
+    return flow_img(document, **kwargs)
+
+
+vpype_flow_imager.help_group = "Plugins"
