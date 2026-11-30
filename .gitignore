@@ -129,3 +129,6 @@ dmypy.json
 
 # Pyre type checker
 .pyre/
+
+# uv lock file: dependencies are declared in pyproject.toml, nothing is pinned
+uv.lock
