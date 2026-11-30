@@ -414,3 +414,37 @@ def halftone_img(document, **kwargs):
 
 
 halftone_img.help_group = "Plugins"
+
+
+@click.command("hilbert_img", context_settings={'show_default': True})
+@click.argument("filename", type=vpype_cli.PathType(exists=True))
+@click.option(
+    "-p", "--pitch", default=1.5, type=vpype_cli.LengthType(),
+    help="Line spacing in black areas (in pixels of the resized image); lighter "
+         "areas get proportionally wider spacing.")
+@click.option(
+    "-m", "--max_cell", default=None, type=vpype_cli.LengthType(),
+    help="Largest cell size, used in white areas (in pixels of the resized "
+         "image). Default: 16 * pitch.")
+@click.option(
+    "-g", "--gamma", default=1.0, type=vpype_cli.FloatType(),
+    help="Darkness is raised to this power: >1 lightens mid-tones, <1 darkens them.")
+@click.option(
+    "--max_size", default=800, type=vpype_cli.LengthType(),
+    help="The input image will be rescaled to have sides at most max_size px")
+@click.option(
+    "-l", "--layer", type=vpype_cli.LayerType(accept_new=True), default=None,
+    help="Target layer or 'new'.")
+@vpype_cli.global_processor
+def hilbert_img(document, **kwargs):
+    """
+    Hilbert curve halftone: one line that folds more finely where it is dark.
+
+    An adaptive Hilbert curve: the cells it runs through are smaller where the
+    image is darker. The lines are in the coordinates of the input image.
+    """
+    from .hilbert import hilbert_img as run
+    return run(document, **kwargs)
+
+
+hilbert_img.help_group = "Plugins"

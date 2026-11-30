@@ -2,7 +2,7 @@
 
 <img src="https://github.com/serycjon/vpype-flow-imager/blob/master/examples/coffee.jpg?raw=true" width="300" /> <img src="https://github.com/serycjon/vpype-flow-imager/blob/master/examples/coffee_out.png?raw=true" width="300" />
 
-[`vpype`](https://github.com/abey79/vpype) plug-in to convert images to line art for pen plotters. It adds seven commands:
+[`vpype`](https://github.com/abey79/vpype) plug-in to convert images to line art for pen plotters. It adds eight commands:
 
 * `flow_img` - flow field line art, inspired by Sean M. Puckett's work and the "Creating evenly-spaced streamlines of arbitrary density" paper by Jobard and Lefer (above).
 * `spiral_img` - a single-line spiral halftone, see [Spiral halftone](#spiral-halftone).
@@ -11,11 +11,13 @@
 * `circles_img` - concentric circles that squiggle where the image is dark, around any centre, see [Concentric circles](#concentric-circles).
 * `waves_img` - horizontal lines pushed up where the image is dark, hiding the lines behind them like a mountain range, see [Waves](#waves).
 * `halftone_img` - newspaper-style halftone: dots on a grid, sized by the image darkness, optionally in CMYK, see [Circle halftone](#circle-halftone).
+* `hilbert_img` - one continuous line along a Hilbert curve that folds more finely where the image is dark, see [Hilbert curve halftone](#hilbert-curve-halftone).
 
 <img src="examples/coffee_spiral.png" width="300" /> <img src="examples/coffee_tsp.png" width="300" />
 <img src="examples/coffee_squiggle.png" width="300" /> <img src="examples/coffee_squiggle_cmyk.jpg" width="300" />
 <img src="examples/coffee_circles.png" width="300" /> <img src="examples/coffee_waves.png" width="300" />
 <img src="examples/coffee_halftone.png" width="300" /> <img src="examples/coffee_halftone_cmyk.jpg" width="300" />
+<img src="examples/coffee_hilbert.png" width="300" />
 
 ## Getting Started
 
@@ -134,9 +136,9 @@ $ pipx inject vpype 'git+https://github.com/serycjon/vpype-flow-imager.git#egg=v
 
 If you still get errors, feel free to create an issue here on github, or ask around at the ([drawingbots discord](https://discordapp.com/invite/XHP3dBg)).
 
-`vpype spiral_img --help`, `vpype tsp_img --help`, `vpype squiggle_img --help`, `vpype circles_img --help`, `vpype waves_img --help` and `vpype halftone_img --help` show the options of the other commands (also listed in [Spiral halftone](#spiral-halftone), [TSP art](#tsp-art), [Squiggle lines](#squiggle-lines), [Concentric circles](#concentric-circles), [Waves](#waves) and [Circle halftone](#circle-halftone)).
+`vpype spiral_img --help`, `vpype tsp_img --help`, `vpype squiggle_img --help`, `vpype circles_img --help`, `vpype waves_img --help`, `vpype halftone_img --help` and `vpype hilbert_img --help` show the options of the other commands (also listed in [Spiral halftone](#spiral-halftone), [TSP art](#tsp-art), [Squiggle lines](#squiggle-lines), [Concentric circles](#concentric-circles), [Waves](#waves), [Circle halftone](#circle-halftone) and [Hilbert curve halftone](#hilbert-curve-halftone)).
 
-To create a SVG, combine the `flow_img` (or `spiral_img`, `tsp_img`, `squiggle_img`, `circles_img`, `waves_img`, `halftone_img`) command with the `write` command (check `vpype`'s documentation for more
+To create a SVG, combine the `flow_img` (or `spiral_img`, `tsp_img`, `squiggle_img`, `circles_img`, `waves_img`, `halftone_img`, `hilbert_img`) command with the `write` command (check `vpype`'s documentation for more
 information). Here is an example:
 
 ```bash
@@ -603,6 +605,62 @@ Tips:
 * Very light cells get no dot at all (below 10% of the full dot size).
 * `--angle 45` (the default) is the classic screen angle: the eye notices the dot rows least along the diagonal.
 
+## Hilbert curve halftone
+
+`hilbert_img` draws the image as one continuous line along a Hilbert curve, a maze-like space-filling curve that folds more finely where the image is darker. The pen never lifts, and the line never crosses itself.
+
+```bash
+$ vpype hilbert_img examples/coffee.jpg write coffee_hilbert.svg show
+```
+
+<img src="examples/coffee_hilbert.png" width="300" />
+
+How it works:
+1. The image is split into a row of near-square tiles (a column for portrait images), each covered by a Hilbert curve stretched to fit. Each tile's curve ends where the next one starts, so together they form one line.
+2. The curve's cells are subdivided where the image is dark: the line spacing in a cell is about `pitch / darkness`, so the amount of line follows the image tone.
+3. Halving a cell doubles its line density, so cell sizes come in steps of 2. Where the ideal size lies in between, the split decisions are spread along the curve (error diffusion, as in Riemersma dithering), so the *average* density still matches the darkness and mid-tones come out smooth.
+
+More examples:
+```bash
+# coarser: fewer, larger folds
+$ vpype hilbert_img -p 3 photo.jpg write out.svg
+
+# finer in the highlights: limit the largest cells
+$ vpype hilbert_img -m 12 photo.jpg write out.svg
+
+# ready to plot: fit on A4 with a 1 cm margin
+$ vpype hilbert_img photo.jpg layout -m 1cm a4 write out.svg
+```
+
+Options:
+```
+Usage: vpype hilbert_img [OPTIONS] FILENAME
+
+  Hilbert curve halftone: one line that folds more finely where it is dark.
+
+  An adaptive Hilbert curve: the cells it runs through are smaller where the
+  image is darker. The lines are in the coordinates of the input image.
+
+Options:
+  -p, --pitch LENGTH     Line spacing in black areas (in pixels of the resized
+                         image); lighter areas get proportionally wider
+                         spacing.  [default: 1.5]
+  -m, --max_cell LENGTH  Largest cell size, used in white areas (in pixels of
+                         the resized image). Default: 16 * pitch.
+  -g, --gamma NUMBER     Darkness is raised to this power: >1 lightens mid-
+                         tones, <1 darkens them.  [default: 1.0]
+  --max_size LENGTH      The input image will be rescaled to have sides at
+                         most max_size px  [default: 800]
+  -l, --layer LID        Target layer or 'new'.
+  --help                 Show this message and exit.
+```
+
+Tips:
+* `--pitch` is the line spacing in black areas. For `coffee.jpg` on A4 with a 1 cm margin, the default 1.5 px is about 0.36 mm, so use a fine pen (0.1-0.2 mm) or a larger `--pitch`.
+* `--max_cell` sets how open the white areas are; smaller values keep more of the curve's maze structure visible in the highlights.
+* Non-square images are covered by slightly stretched curves (at most 1.5:1 for any aspect ratio), so the folds can be a little wider than tall or the other way round.
+* The line is made of short right-angled steps; `linesimplify` reduces it only a little (for `coffee.jpg` on A4: from 75k to 68k segments).
+
 ## Development
 
 Install from a clone in editable mode, with the test dependencies:
@@ -618,7 +676,7 @@ $ uv pip install -e '.[all,test]'
 Then either activate it (`source .venv/bin/activate`, or `.venv\Scripts\activate` on Windows) or prefix commands with `uv run`, e.g. `uv run pytest tests` or `uv run vpype flow_img examples/coffee.jpg show`.
 If `hnswlib` fails to build (it needs a C++ compiler), install `'.[fast,test]'` instead; it is only needed for `--hnsw_searcher`.
 
-The `flow_img`, `spiral_img`, `tsp_img`, `squiggle_img`, `circles_img`, `waves_img` and `halftone_img` commands are defined in `vpype_flow_imager/cli.py`, which vpype imports on every command; it only imports click and vpype, and loads the drawing code (`vpype_flow_imager.py` with numba, OpenCV, ...; `spiral.py`; `tsp.py`; `squiggle.py`; `circles.py`; `waves.py`; `halftone.py`) only when a command runs. Keep heavy imports out of it. After changing the plugin entry point in `setup.py`, reinstall (`pip install -e .`) so that vpype finds it.
+The `flow_img`, `spiral_img`, `tsp_img`, `squiggle_img`, `circles_img`, `waves_img`, `halftone_img` and `hilbert_img` commands are defined in `vpype_flow_imager/cli.py`, which vpype imports on every command; it only imports click and vpype, and loads the drawing code (`vpype_flow_imager.py` with numba, OpenCV, ...; `spiral.py`; `tsp.py`; `squiggle.py`; `circles.py`; `waves.py`; `halftone.py`; `hilbert.py`) only when a command runs. Keep heavy imports out of it. After changing the plugin entry point in `setup.py`, reinstall (`pip install -e .`) so that vpype finds it.
 
 Run the tests:
 ```bash

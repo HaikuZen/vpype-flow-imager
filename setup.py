@@ -42,5 +42,6 @@ setup(
             circles_img=vpype_flow_imager.cli:circles_img
             waves_img=vpype_flow_imager.cli:waves_img
             halftone_img=vpype_flow_imager.cli:halftone_img
+            hilbert_img=vpype_flow_imager.cli:hilbert_img
         ''',
 )

@@ -42,6 +42,11 @@ bit-identical to 1.1.0 for the same seed.
   ~ darkness) or outline circles; `--cmyk` draws one layer per ink at the standard
   screen angles. Options: `--pitch`, `--style`, `--fill_pitch`, `--angle`, `--grid`,
   `--gamma`, `--max_size`, `--cmyk`, `--layer`.
+- `hilbert_img` command: Hilbert curve halftone, one continuous line through an
+  adaptive Hilbert curve (cells ~ `pitch / darkness`, split decisions error-diffused
+  along the curve so mid-tones are smooth). Non-square images use a row or column of
+  stretched tiles joined end to end. Options: `--pitch`, `--max_cell`, `--gamma`,
+  `--max_size`, `--layer`.
 - `scipy` is now listed as a dependency (it was already used, via scikit-image).
 
 ### Changed
