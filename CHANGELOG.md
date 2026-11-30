@@ -1,10 +1,12 @@
 # Changelog
 
-## Unreleased
+## 1.2.0
 
-Faster again with `numba`: an 800px image now takes well under a second to draw.
+Seven new commands (`spiral_img`, `tsp_img`, `squiggle_img`, `circles_img`,
+`waves_img`, `halftone_img`, `hilbert_img`), and `flow_img` faster again with
+`numba`: an 800px image now takes well under a second to draw.
 
-| 800px `coffee.jpg`, seed 42 | 1.1.0 + numba | now + numba |
+| 800px `coffee.jpg`, seed 42 | 1.1.0 + numba | 1.2.0 + numba |
 |---|---|---|
 | default (`noise`) | 4.2 s | 0.59 s |
 | `-f curl_noise` | 3.7 s | 0.59 s |
@@ -47,10 +49,17 @@ bit-identical to 1.1.0 for the same seed.
   along the curve so mid-tones are smooth). Non-square images use a row or column of
   stretched tiles joined end to end. Options: `--pitch`, `--max_cell`, `--gamma`,
   `--max_size`, `--layer`.
-- `scipy` is now listed as a dependency (it was already used, via scikit-image).
+- `scipy` is now listed as a dependency (it was already used, but only installed as a
+  dependency of scikit-image).
 
 ### Changed
 
+- This fork (`HaikuZen/vpype-flow-imager`) is now the install source in the README;
+  the original is `serycjon/vpype-flow-imager`.
+- Requires Python 3.10 or newer.
+- `scikit-image` is no longer a dependency: it was listed but never used.
+- The package metadata moved from `setup.py` to `pyproject.toml` (`setup.py` remains as
+  a shim). Editable installs should be reinstalled (`pip install -e .`).
 - Every vpype command starts ~0.5 s faster with this plugin installed: the `flow_img`
   command now lives in a lightweight module (`vpype_flow_imager.cli`, the new plugin
   entry point), and numba, OpenCV etc. are only imported when `flow_img` runs.
@@ -67,6 +76,8 @@ bit-identical to 1.1.0 for the same seed.
   calls per point; this was most of the remaining drawing time.
 - Numba-compiled OpenSimplex noise grid (bit-identical to the NumPy version, ~60x faster).
 - The edge flow field uses `np.copyto(where=)` instead of boolean-index assignment.
+- The tests run on GitHub Actions for every push and pull request: Linux (Python 3.10
+  and 3.13, all extras), Windows (Python 3.12, with numba) and Linux without numba.
 
 ## 1.1.0
 

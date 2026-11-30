@@ -2,6 +2,8 @@
 
 <img src="https://github.com/serycjon/vpype-flow-imager/blob/master/examples/coffee.jpg?raw=true" width="300" /> <img src="https://github.com/serycjon/vpype-flow-imager/blob/master/examples/coffee_out.png?raw=true" width="300" />
 
+> This is a fork of [serycjon/vpype-flow-imager](https://github.com/serycjon/vpype-flow-imager) by Jonas Serych. It adds the faster `flow_img` and the seven other commands below; install from this repository (as in [Getting Started](#getting-started)) to get them.
+
 [`vpype`](https://github.com/abey79/vpype) plug-in to convert images to line art for pen plotters. It adds eight commands:
 
 * `flow_img` - flow field line art, inspired by Sean M. Puckett's work and the "Creating evenly-spaced streamlines of arbitrary density" paper by Jobard and Lefer (above).
@@ -30,20 +32,20 @@ Use `[fast]` instead of `[all]` to get only `numba`, or leave the extra out for 
 For an existing *vpype* installation using pipx, use the following command:
 
 ```bash
-$ pipx inject vpype 'git+https://github.com/serycjon/vpype-flow-imager.git#egg=vpype-flow-imager[all]'
+$ pipx inject vpype 'vpype-flow-imager[all] @ git+https://github.com/HaikuZen/vpype-flow-imager.git'
 ```
 
 For an existing *vpype* installation using pip in a virtual environment, activate the virtual environment and using the following command:
 
 ```bash
-$ pip install 'git+https://github.com/serycjon/vpype-flow-imager.git#egg=vpype-flow-imager[all]'
+$ pip install 'vpype-flow-imager[all] @ git+https://github.com/HaikuZen/vpype-flow-imager.git'
 ```
 
 For a new installation of `vpype flow imager`, use the following commands:
 ```bash
 $ python3 -m venv my_virtual_env
 $ source my_virtual_env/bin/activate
-$ pip install 'git+https://github.com/serycjon/vpype-flow-imager.git#egg=vpype-flow-imager[all]'
+$ pip install 'vpype-flow-imager[all] @ git+https://github.com/HaikuZen/vpype-flow-imager.git'
 ```
 
 `vpype` is automatically installed with `vpype flow imager`, so no further steps are required.
@@ -131,7 +133,7 @@ Options:
 Installing `hnswlib` (part of `[all]`) needs a C++ compiler. One way of getting the compiler on Windows is installing Visual Studio with C++ package ([tutorial](https://docs.microsoft.com/en-us/cpp/build/vscpp-step-0-installation?view=msvc-160)).
 If the installation fails on some things related to "hnswlib", use `[fast]` instead of `[all]`; `hnswlib` is only needed for `--hnsw_searcher`:
 ```bash
-$ pipx inject vpype 'git+https://github.com/serycjon/vpype-flow-imager.git#egg=vpype-flow-imager[fast]'
+$ pipx inject vpype 'vpype-flow-imager[fast] @ git+https://github.com/HaikuZen/vpype-flow-imager.git'
 ```
 
 If you still get errors, feel free to create an issue here on github, or ask around at the ([drawingbots discord](https://discordapp.com/invite/XHP3dBg)).
@@ -147,9 +149,9 @@ $ vpype flow_img input.jpg write output.svg
 
 ## Speed
 
-Version 1.1 is much faster than 1.0, and the next version faster again with `numba`. Times for `examples/coffee.jpg` at the default `--max_size 800`:
+Version 1.1 is much faster than 1.0, and 1.2 faster again with `numba`. Times for `examples/coffee.jpg` at the default `--max_size 800`:
 
-| Command | 1.0.8 | 1.1 | 1.1 with `numba` | next, with `numba` |
+| Command | 1.0.8 | 1.1 | 1.1 with `numba` | 1.2 with `numba` |
 |---|---|---|---|---|
 | `flow_img coffee.jpg` | 133 s | 20 s | 4.5 s | 0.6 s |
 | `flow_img -f curl_noise coffee.jpg` | 111 s | 19 s | 3.7 s | 0.6 s |
@@ -172,7 +174,7 @@ The example output was generated with:
 $ cd examples
 $ vpype flow_img -nf 6 coffee.jpg write coffee_out.svg show
 ```
-It took around 3 minutes on my laptop with version 1.0; version 1.1 is several times faster (see [Speed](#speed)).
+It took around 3 minutes on my laptop with version 1.0; versions 1.1 and 1.2 are much faster (see [Speed](#speed)).
 In this example, the flow field was rotated 6 times to get hexagonal structure in the result.
 
 The default:
@@ -676,7 +678,7 @@ $ uv pip install -e '.[all,test]'
 Then either activate it (`source .venv/bin/activate`, or `.venv\Scripts\activate` on Windows) or prefix commands with `uv run`, e.g. `uv run pytest tests` or `uv run vpype flow_img examples/coffee.jpg show`.
 If `hnswlib` fails to build (it needs a C++ compiler), install `'.[fast,test]'` instead; it is only needed for `--hnsw_searcher`.
 
-The `flow_img`, `spiral_img`, `tsp_img`, `squiggle_img`, `circles_img`, `waves_img`, `halftone_img` and `hilbert_img` commands are defined in `vpype_flow_imager/cli.py`, which vpype imports on every command; it only imports click and vpype, and loads the drawing code (`vpype_flow_imager.py` with numba, OpenCV, ...; `spiral.py`; `tsp.py`; `squiggle.py`; `circles.py`; `waves.py`; `halftone.py`; `hilbert.py`) only when a command runs. Keep heavy imports out of it. After changing the plugin entry point in `setup.py`, reinstall (`pip install -e .`) so that vpype finds it.
+The `flow_img`, `spiral_img`, `tsp_img`, `squiggle_img`, `circles_img`, `waves_img`, `halftone_img` and `hilbert_img` commands are defined in `vpype_flow_imager/cli.py`, which vpype imports on every command; it only imports click and vpype, and loads the drawing code (`vpype_flow_imager.py` with numba, OpenCV, ...; `spiral.py`; `tsp.py`; `squiggle.py`; `circles.py`; `waves.py`; `halftone.py`; `hilbert.py`) only when a command runs. Keep heavy imports out of it. After changing the plugin entry points in `pyproject.toml`, reinstall (`pip install -e .`) so that vpype finds them. The tests also run on GitHub Actions for every push and pull request (`.github/workflows/tests.yml`).
 
 Run the tests:
 ```bash
