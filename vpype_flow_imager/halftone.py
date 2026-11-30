@@ -109,11 +109,14 @@ def circle_halftone(darkness, pitch=8.0, style="spiral", fill_pitch=None, angle=
 
 
 def halftone_img(document, filename, pitch, style, fill_pitch, angle, grid, gamma,
-                 max_size, cmyk, layer):
+                 max_size, cmyk, layer, width=None, pen=None):
     """ The body of the `halftone_img` command (defined in cli.py) """
     import vpype_cli
 
-    src = SourceImage(filename, max_size)
+    src = SourceImage(filename, max_size, width=width, pen=pen)
+    pitch = src.spacing(pitch, 8, 8.0)
+    # the fill may overlap: no warning for a fill pitch below the pen width
+    fill_pitch = src.spacing(fill_pitch, 1, pitch / 8, name="fill_pitch", warn_below=0)
     channels = src.channels(cmyk)
     # with --cmyk, the default --angle (45, the usual black screen) keeps the
     # standard ink angles

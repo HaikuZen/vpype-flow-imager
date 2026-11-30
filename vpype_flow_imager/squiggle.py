@@ -83,11 +83,12 @@ def squiggle_lines(darkness, pitch=5.0, amplitude=0.9, wavelength=None, angle=0.
 
 
 def squiggle_img(document, filename, pitch, amplitude, wavelength, angle, gamma,
-                 max_size, connect, cmyk, layer):
+                 max_size, connect, cmyk, layer, width=None, pen=None):
     """ The body of the `squiggle_img` command (defined in cli.py) """
     import vpype_cli
 
-    src = SourceImage(filename, max_size)
+    src = SourceImage(filename, max_size, width=width, pen=pen)
+    pitch = src.spacing(pitch, 4, 5.0)
     channels = src.channels(cmyk)
     angles = [angle + a for a in CMYK_ANGLES] if cmyk else [angle]
     target = vpype_cli.single_to_layer_id(layer, document)

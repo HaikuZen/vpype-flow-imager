@@ -86,14 +86,15 @@ def concentric_circles(darkness, pitch=5.0, amplitude=0.9, wavelength=None,
 
 
 def circles_img(document, filename, pitch, amplitude, wavelength, center, gamma,
-                max_size, cover, connect, layer):
+                max_size, cover, connect, layer, width=None, pen=None):
     """ The body of the `circles_img` command (defined in cli.py) """
     import click
     import vpype_cli
 
     if cover and connect:
         raise click.UsageError("--connect cannot be combined with --cover")
-    src = SourceImage(filename, max_size)
+    src = SourceImage(filename, max_size, width=width, pen=pen)
+    pitch = src.spacing(pitch, 4, 5.0)
     paths = concentric_circles(src.darkness(pitch, gamma), pitch=pitch, amplitude=amplitude,
                                wavelength=wavelength, center=center, cover=cover,
                                connect=connect)

@@ -125,11 +125,14 @@ def hilbert_halftone(darkness, pitch=1.5, max_cell=None):
     return [pts] if len(pts) >= 2 else []
 
 
-def hilbert_img(document, filename, pitch, max_cell, gamma, max_size, layer):
+def hilbert_img(document, filename, pitch, max_cell, gamma, max_size, layer, width=None,
+                pen=None):
     """ The body of the `hilbert_img` command (defined in cli.py) """
     import vpype_cli
 
-    src = SourceImage(filename, max_size)
+    src = SourceImage(filename, max_size, width=width, pen=pen)
+    # pitch is the spacing in black areas, where touching lines are the aim
+    pitch = src.spacing(pitch, 1.5, 1.5, warn_below=1.0)
     # a light blur only: the cells average the darkness themselves
     paths = hilbert_halftone(src.darkness(1.0, gamma), pitch=pitch, max_cell=max_cell)
     src.add_paths(document, paths, vpype_cli.single_to_layer_id(layer, document))

@@ -190,15 +190,25 @@ def tsp_art(darkness, n_points=15000, iterations=30, rng=None, use_jit=None):
     return pts[solve_tsp(pts, use_jit=use_jit)]
 
 
-def tsp_img(document, filename, points, iterations, gamma, max_size, seed, layer):
+def points_for_spacing(darkness, spacing):
+    """Number of stipple points that puts the points in black areas about `spacing`
+    px apart (tsp_art spreads them with density ~ darkness ** 2)."""
+    weight = float((darkness ** 2).sum())  # black-pixel equivalents
+    return int(min(max(round(weight / (spacing * spacing)), 100), 200000))
+
+
+def tsp_img(document, filename, points, iterations, gamma, max_size, seed, layer,
+            width=None, pen=None):
     """ The body of the `tsp_img` command (defined in cli.py) """
     import vpype_cli
 
     from .imaging import SourceImage
 
-    src = SourceImage(filename, max_size)
+    src = SourceImage(filename, max_size, width=width, pen=pen)
     # pitch=1: only a light (half-pixel) blur, the stippling averages the rest
     darkness = src.darkness(1.0, gamma)
+    if points is None:
+        points = 15000 if pen is None else points_for_spacing(darkness, 2 * src.pen_px())
     if seed is None:
         seed = int(np.random.randint(2 ** 31 - 1))  # follows vpype's global seed
     path = tsp_art(darkness, n_points=points, iterations=iterations,

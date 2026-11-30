@@ -81,11 +81,12 @@ def spiral_halftone(darkness, pitch=5.0, amplitude=0.9, wavelength=None,
 
 
 def spiral_img(document, filename, max_size, pitch, amplitude, wavelength, gamma,
-               cover, layer):
+               cover, layer, width=None, pen=None):
     """ The body of the `spiral_img` command (defined in cli.py) """
     import vpype_cli
 
-    src = SourceImage(filename, max_size)
+    src = SourceImage(filename, max_size, width=width, pen=pen)
+    pitch = src.spacing(pitch, 4, 5.0)
     paths = spiral_halftone(src.darkness(pitch, gamma), pitch=pitch, amplitude=amplitude,
                             wavelength=wavelength, cover=cover)
     src.add_paths(document, paths, vpype_cli.single_to_layer_id(layer, document))

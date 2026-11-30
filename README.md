@@ -64,69 +64,79 @@ Usage: vpype flow_img [OPTIONS] FILENAME
 
 Options:
   -fi, --flow_image FILE          An image to use for the flow field. X and Y
-                                  components of the flow vector are encoded
-                                  in the red and green channels, as in a
-                                  normal map. Must be the same size as the
-                                  main input image. It might work if they
-                                  have exactly the same aspect ratio.
-  -nc, --noise_coeff FLOAT        Simplex noise coordinate multiplier. The
+                                  components of the flow vector are encoded in
+                                  the red and green channels, as in a normal
+                                  map. Must be the same size as the main input
+                                  image. It might work if they have exactly
+                                  the same aspect ratio.
+  -nc, --noise_coeff NUMBER       Simplex noise coordinate multiplier. The
                                   smaller, the smoother the flow field.
                                   [default: 0.001]
-  -nf, --n_fields INTEGER         Number of rotated copies of the flow field
+  -nf, --n_fields NUMBER          Number of rotated copies of the flow field
                                   [default: 1]
-  -ms, --min_sep LENGTH           Minimum flowline separation  [default: 0.8]
-  -Ms, --max_sep LENGTH           Maximum flowline separation  [default: 10]
+  -ms, --min_sep LENGTH           Minimum flowline separation, in dark areas
+                                  (in pixels of the resized image). Default:
+                                  0.8, or 1.5 pen widths with --pen.
+  -Ms, --max_sep LENGTH           Maximum flowline separation, in light areas
+                                  (in pixels of the resized image). Default:
+                                  10, or 12.5 * the minimum separation with
+                                  --pen.
   -ml, --min_length LENGTH        Minimum flowline length  [default: 0]
   -Ml, --max_length LENGTH        Maximum flowline length  [default: 40]
   --max_size LENGTH               The input image will be rescaled to have
                                   sides at most max_size px  [default: 800]
-  -ef, --search_ef INTEGER        HNSWlib search ef (higher -> more accurate,
+  -ef, --search_ef NUMBER         HNSWlib search ef (higher -> more accurate,
                                   but slower). Only used with --hnsw_searcher
                                   [default: 50]
-  -s, --seed INTEGER              PRNG seed (overriding vpype seed)
-  -fs, --flow_seed INTEGER        Flow field PRNG seed (overriding the main
+  -s, --seed NUMBER               PRNG seed (overriding vpype seed)
+  -fs, --flow_seed NUMBER         Flow field PRNG seed (overriding the main
                                   `--seed`)
-  -tf, --test_frequency FLOAT     Number of separation tests per current
+  -tf, --test_frequency NUMBER    Number of separation tests per current
                                   flowline separation  [default: 2]
-  -f, --field_type [noise|curl_noise]
-                                  flow field type [default: noise]
+  -f, --field_type CHOICE         flow field type [default: noise]
   --transparent_val INTEGER RANGE
                                   Value to replace transparent pixels
                                   [default: 127; 0<=x<=255]
   -tm, --transparent_mask         Remove lines from transparent parts of the
-                                  source image.  [default: False]
-  -efm, --edge_field_multiplier FLOAT
+                                  source image.
+  -efm, --edge_field_multiplier NUMBER
                                   flow along image edges
-  -dfm, --dark_field_multiplier FLOAT
+  -dfm, --dark_field_multiplier NUMBER
                                   flow swirling around dark image areas
   -kdt, --kdtree_searcher         Use the pure-Python kd-tree nearest neighbor
                                   search (exact, but much slower than the
-                                  default grid searcher)  [default: False]
+                                  default grid searcher)
   -hnsw, --hnsw_searcher          Use approximate nearest neighbor search with
                                   hnswlib (the default before version 1.1; use
                                   it to reproduce drawings made with older
-                                  versions)  [default: False]
+                                  versions)
   --no_jit                        Do not use the numba-compiled tracer even if
                                   numba is installed (the result is the same,
-                                  just slower)  [default: False]
+                                  just slower)
   -j, --jobs NUMBER               Number of layers (with --cmyk) to draw in
                                   parallel processes; 0 for one per layer, at
                                   most the number of CPU cores. Starting a
-                                  process takes longer than drawing a layer, so
-                                  this is usually slower than the default; it
-                                  may help on machines with many cores. The
+                                  process takes longer than drawing a layer,
+                                  so this is usually slower than the default;
+                                  it may help on machines with many cores. The
                                   result is the same for any value.  [default:
                                   1]
   --cmyk                          Split image to CMYK and process each channel
                                   separately.  The results are in
                                   consecutively numbered layers, starting from
                                   `layer`.  See --jobs to draw the channels in
-                                  parallel.  [default: False]
+                                  parallel.
   --rotate DEGREES                rotate the flow field  [default: 0]
-  -l, --layer LAYER               Target layer or 'new'.  When CMYK enabled,
+  -l, --layer LID                 Target layer or 'new'.  When CMYK enabled,
                                   this indicates the first (cyan) layer.
-  --help                          Show this message and exit.  [default:
-                                  False]
+  --width LENGTH                  Final width of the drawing (e.g. 20cm).
+                                  Default: the input image's width in pixels
+                                  (1 px = 1/96 in).
+  --pen LENGTH                    Pen width at the final size (e.g. 0.3mm).
+                                  Sets the flowline separation in pen widths.
+                                  An explicit spacing option still wins (with
+                                  a warning if it would make lines merge).
+  --help                          Show this message and exit.
 ```
 
 
@@ -146,6 +156,32 @@ information). Here is an example:
 ```bash
 $ vpype flow_img input.jpg write output.svg
 ```
+
+## Final size and pen width
+
+Every command takes two options for the plot you are making:
+
+* `--width` sets the final width of the drawing, e.g. `--width 20cm`. Without it, the drawing has the input image's size in pixels (1 px = 1/96 inch, so `coffee.jpg` comes out 16.6 cm wide).
+* `--pen` gives your pen's width at that size, e.g. `--pen 0.3mm`. The spacing options then default to a number of pen widths instead of pixels, so the lines don't merge into blots and leave enough paper between them:
+
+| Command | With `--pen`, by default |
+|---|---|
+| `flow_img` | flowlines at least 1.5 pen widths apart in dark areas (`--min_sep`), up to 12.5 times that in light areas (`--max_sep`) |
+| `spiral_img`, `squiggle_img`, `circles_img`, `waves_img` | turns, lines or rings 4 pen widths apart (`--pitch`) |
+| `tsp_img` | as many points as put them 2 pen widths apart in black areas (`--points`) |
+| `halftone_img` | dot cells 8 pen widths wide (`--pitch`), dots filled with turns 1 pen width apart (`--fill_pitch`) |
+| `hilbert_img` | line spacing in black areas of 1.5 pen widths (`--pitch`) |
+
+An explicit spacing option still wins; if it would put lines closer than about two pen widths, the command warns that the plot will be much darker than the preview.
+
+```bash
+# 20 cm wide for a 0.3 mm fineliner, centred on an A4 page
+$ vpype spiral_img --width 20cm --pen 0.3mm photo.jpg layout a4 write out.svg
+```
+
+Use `layout` without `-m` (`--fit-to-margins`) after `--width`: `-m` scales the drawing to the page again, and the spacing no longer matches the pen.
+
+The example images in this README are drawn with hairlines, so a real pen plot is darker, especially in the mid-tones, because the pen adds its own width around every line and dot. `--gamma` above 1 lightens the mid-tones to compensate (try 1.3 to 1.6).
 
 ## Speed
 
@@ -253,7 +289,8 @@ Usage: vpype spiral_img [OPTIONS] FILENAME
 
 Options:
   -p, --pitch LENGTH       Distance between the turns of the spiral (in pixels
-                           of the resized image).  [default: 5]
+                           of the resized image). Default: 5, or 4 pen widths
+                           with --pen.
   -a, --amplitude NUMBER   Squiggle half-width in black areas, as a fraction
                            of half the pitch (1: touching the neighbouring
                            turns).  [default: 0.9]
@@ -267,6 +304,12 @@ Options:
                            image border (several lines), instead of a single
                            line inside the inscribed circle.
   -l, --layer LID          Target layer or 'new'.
+  --width LENGTH           Final width of the drawing (e.g. 20cm). Default:
+                           the input image's width in pixels (1 px = 1/96 in).
+  --pen LENGTH             Pen width at the final size (e.g. 0.3mm). Sets the
+                           turn spacing to 4 pen widths. An explicit spacing
+                           option still wins (with a warning if it would make
+                           lines merge).
   --help                   Show this message and exit.
 ```
 
@@ -321,7 +364,8 @@ Usage: vpype tsp_img [OPTIONS] FILENAME
 Options:
   -n, --points NUMBER      Number of stipple points the line passes through.
                            More points: more detail and a longer plot.
-                           [default: 15000]
+                           Default: 15000, or with --pen as many as put the
+                           points in black areas 2 pen widths apart.
   -i, --iterations NUMBER  Stippling (Lloyd) iterations: more iterations
                            spread the points more evenly, but take longer.
                            [default: 30]
@@ -331,6 +375,12 @@ Options:
                            most max_size px  [default: 800]
   -s, --seed NUMBER        PRNG seed (overriding vpype seed)
   -l, --layer LID          Target layer or 'new'.
+  --width LENGTH           Final width of the drawing (e.g. 20cm). Default:
+                           the input image's width in pixels (1 px = 1/96 in).
+  --pen LENGTH             Pen width at the final size (e.g. 0.3mm). Sets the
+                           number of points for this pen. An explicit spacing
+                           option still wins (with a warning if it would make
+                           lines merge).
   --help                   Show this message and exit.
 ```
 
@@ -383,7 +433,8 @@ Usage: vpype squiggle_img [OPTIONS] FILENAME
 
 Options:
   -p, --pitch LENGTH       Distance between the lines (in pixels of the
-                           resized image).  [default: 5]
+                           resized image). Default: 5, or 4 pen widths with
+                           --pen.
   -a, --amplitude NUMBER   Squiggle half-width in black areas, as a fraction
                            of half the pitch (1: touching the neighbouring
                            lines).  [default: 0.9]
@@ -404,6 +455,12 @@ Options:
                            `layer`.
   -l, --layer LID          Target layer or 'new'. With --cmyk, the first
                            (cyan) layer.
+  --width LENGTH           Final width of the drawing (e.g. 20cm). Default:
+                           the input image's width in pixels (1 px = 1/96 in).
+  --pen LENGTH             Pen width at the final size (e.g. 0.3mm). Sets the
+                           line spacing to 4 pen widths. An explicit spacing
+                           option still wins (with a warning if it would make
+                           lines merge).
   --help                   Show this message and exit.
 ```
 
@@ -448,7 +505,8 @@ Usage: vpype circles_img [OPTIONS] FILENAME
 
 Options:
   -p, --pitch LENGTH       Distance between the rings (in pixels of the
-                           resized image).  [default: 5]
+                           resized image). Default: 5, or 4 pen widths with
+                           --pen.
   -a, --amplitude NUMBER   Squiggle half-width in black areas, as a fraction
                            of half the pitch (1: touching the neighbouring
                            rings).  [default: 0.9]
@@ -468,6 +526,12 @@ Options:
   -c, --connect            Join the rings into one line with short radial
                            steps (not with --cover).
   -l, --layer LID          Target layer or 'new'.
+  --width LENGTH           Final width of the drawing (e.g. 20cm). Default:
+                           the input image's width in pixels (1 px = 1/96 in).
+  --pen LENGTH             Pen width at the final size (e.g. 0.3mm). Sets the
+                           ring spacing to 4 pen widths. An explicit spacing
+                           option still wins (with a warning if it would make
+                           lines merge).
   --help                   Show this message and exit.
 ```
 
@@ -511,7 +575,8 @@ Usage: vpype waves_img [OPTIONS] FILENAME
 
 Options:
   -p, --pitch LENGTH        Distance between the lines (in pixels of the
-                            resized image).  [default: 6]
+                            resized image). Default: 6, or 4 pen widths with
+                            --pen.
   -h, --height NUMBER       Largest rise of a line (in black areas), in
                             multiples of the pitch.  [default: 6.0]
   -g, --gamma NUMBER        Darkness is raised to this power: >1 lowers mid-
@@ -523,6 +588,13 @@ Options:
   --occlude / --no_occlude  Hide the parts of lines that are behind the lines
                             in front of them.  [default: occlude]
   -l, --layer LID           Target layer or 'new'.
+  --width LENGTH            Final width of the drawing (e.g. 20cm). Default:
+                            the input image's width in pixels (1 px = 1/96
+                            in).
+  --pen LENGTH              Pen width at the final size (e.g. 0.3mm). Sets the
+                            line spacing to 4 pen widths. An explicit spacing
+                            option still wins (with a warning if it would make
+                            lines merge).
   --help                    Show this message and exit.
 ```
 
@@ -576,13 +648,15 @@ Usage: vpype halftone_img [OPTIONS] FILENAME
 
 Options:
   -p, --pitch LENGTH       Distance between dot centres (in pixels of the
-                           resized image).  [default: 8]
+                           resized image). Default: 8, or 8 pen widths with
+                           --pen.
   --style [spiral|circle]  spiral: filled dots (a small spiral), dot area ~
                            darkness. circle: outline circles, radius ~
                            darkness.  [default: spiral]
   -f, --fill_pitch LENGTH  Distance between the turns of the spiral filling a
                            dot (in pixels of the resized image); about the pen
-                           width at the final size. Default: pitch / 8.
+                           width at the final size. Default: pitch / 8, or 1
+                           pen width with --pen.
   --angle ANGLE            Screen angle (counterclockwise). With --cmyk, the
                            default keeps the standard ink angles and other
                            values rotate all four screens.  [default: 45]
@@ -597,6 +671,12 @@ Options:
                            `layer`.
   -l, --layer LID          Target layer or 'new'. With --cmyk, the first
                            (cyan) layer.
+  --width LENGTH           Final width of the drawing (e.g. 20cm). Default:
+                           the input image's width in pixels (1 px = 1/96 in).
+  --pen LENGTH             Pen width at the final size (e.g. 0.3mm). Sets the
+                           dot spacing to 8 pen widths and the fill to 1. An
+                           explicit spacing option still wins (with a warning
+                           if it would make lines merge).
   --help                   Show this message and exit.
 ```
 
@@ -646,7 +726,7 @@ Usage: vpype hilbert_img [OPTIONS] FILENAME
 Options:
   -p, --pitch LENGTH     Line spacing in black areas (in pixels of the resized
                          image); lighter areas get proportionally wider
-                         spacing.  [default: 1.5]
+                         spacing. Default: 1.5, or 1.5 pen widths with --pen.
   -m, --max_cell LENGTH  Largest cell size, used in white areas (in pixels of
                          the resized image). Default: 16 * pitch.
   -g, --gamma NUMBER     Darkness is raised to this power: >1 lightens mid-
@@ -654,6 +734,12 @@ Options:
   --max_size LENGTH      The input image will be rescaled to have sides at
                          most max_size px  [default: 800]
   -l, --layer LID        Target layer or 'new'.
+  --width LENGTH         Final width of the drawing (e.g. 20cm). Default: the
+                         input image's width in pixels (1 px = 1/96 in).
+  --pen LENGTH           Pen width at the final size (e.g. 0.3mm). Sets the
+                         black-area spacing to 1.5 pen widths. An explicit
+                         spacing option still wins (with a warning if it would
+                         make lines merge).
   --help                 Show this message and exit.
 ```
 
