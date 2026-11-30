@@ -2,7 +2,12 @@
 
 <img src="https://github.com/serycjon/vpype-flow-imager/blob/master/examples/coffee.jpg?raw=true" width="300" /> <img src="https://github.com/serycjon/vpype-flow-imager/blob/master/examples/coffee_out.png?raw=true" width="300" />
 
-[`vpype`](https://github.com/abey79/vpype) plug-in to convert images to flow field line art inspired by Sean M. Puckett's work and the "Creating evenly-spaced streamlines of arbitrary density" paper by Jobard and Lefer.
+[`vpype`](https://github.com/abey79/vpype) plug-in to convert images to line art for pen plotters. It adds two commands:
+
+* `flow_img` - flow field line art, inspired by Sean M. Puckett's work and the "Creating evenly-spaced streamlines of arbitrary density" paper by Jobard and Lefer (above).
+* `spiral_img` - a single-line spiral halftone, see [Spiral halftone](#spiral-halftone):
+
+<img src="examples/coffee_spiral.png" width="300" />
 
 ## Getting Started
 
@@ -121,7 +126,9 @@ $ pipx inject vpype 'git+https://github.com/serycjon/vpype-flow-imager.git#egg=v
 
 If you still get errors, feel free to create an issue here on github, or ask around at the ([drawingbots discord](https://discordapp.com/invite/XHP3dBg)).
 
-To create a SVG, combine the `flow_img` command with the `write` command (check `vpype`'s documentation for more
+`vpype spiral_img --help` shows the options of the spiral command (also listed in [Spiral halftone](#spiral-halftone)).
+
+To create a SVG, combine the `flow_img` (or `spiral_img`) command with the `write` command (check `vpype`'s documentation for more
 information). Here is an example:
 
 ```bash
@@ -199,11 +206,30 @@ Starting from the most interesting / useful:
 
 ## Spiral halftone
 
-The plug-in also adds `spiral_img`: a single-line spiral halftone. One Archimedean spiral runs from the image centre outwards and squiggles sideways where the image is dark, so darker areas get more ink. It needs no `numba` and takes well under a second.
+`spiral_img` draws a single-line spiral halftone ("squiggle spiral"). One Archimedean spiral runs from the image centre outwards and squiggles sideways where the image is dark, so darker areas get more ink. The whole picture is one continuous line, so the pen never lifts. It needs no `numba` and takes well under a second.
 
 ```bash
 $ vpype spiral_img examples/coffee.jpg write coffee_spiral.svg show
 ```
+
+<img src="examples/coffee_spiral.png" width="300" />
+
+More examples:
+```bash
+# finer: more turns and more detail (a longer plot)
+$ vpype spiral_img -p 3 photo.jpg write out.svg
+
+# fill the whole rectangle instead of a circle (cut into several lines at the border)
+$ vpype spiral_img --cover photo.jpg write out.svg
+
+# lighter mid-tones, a bolder squiggle in the darks
+$ vpype spiral_img -g 1.5 -a 1 photo.jpg write out.svg
+
+# ready to plot: fit on A4 with a 1 cm margin, drop the redundant points
+$ vpype spiral_img photo.jpg layout -m 1cm a4 linesimplify write out.svg
+```
+
+Options:
 
 ```
 Usage: vpype spiral_img [OPTIONS] FILENAME
@@ -233,11 +259,14 @@ Options:
 ```
 
 Tips:
-* `--pitch` sets the overall scale: smaller pitch means more turns, more detail and a longer plot.
+* `--pitch` sets the overall scale: smaller pitch means more turns, more detail and a longer plot. It is measured on the resized image (`--max_size`), so the spiral has about `shorter side / (2 * pitch)` turns: ~53 for `coffee.jpg` at the defaults.
+* On paper, the distance between turns is about `circle diameter * pitch / shorter side of the resized image`: for `coffee.jpg` (resized to 800x533) drawn as an 18 cm circle that is 18 cm * 5 / 533 = 1.7 mm. Keep it at least 2-3 pen widths so that the squiggles in dark areas don't merge into a blot.
 * A shorter `--wavelength` gives more contrast (more ink in dark areas) but more points; at the default `pitch / 2` a black area gets about 3.7 times as much line as a white one.
 * `--gamma` above 1 keeps mid-tones lighter; below 1 makes them darker.
 * By default the result is one continuous line inside the inscribed circle; `--cover` fills the whole rectangle but cuts the spiral into several lines at the image border.
-* The line has many points in light areas, where it is nearly straight; `linesimplify` reduces them without visible change.
+* The line has many points in light areas, where it is nearly straight; `linesimplify` reduces them without visible change (for `coffee.jpg` on A4: from 140k to 36k segments).
+* Transparent pixels (e.g. in an RGBA png) get no squiggle, as if they were white.
+* For colour, draw one spiral per separated channel image into separate layers, as in the CMYK example for `flow_img` above (e.g. `spiral_img -l 1 C.jpg spiral_img -l 2 M.jpg ...`).
 
 ## Development
 
@@ -254,7 +283,7 @@ $ uv pip install -e '.[all,test]'
 Then either activate it (`source .venv/bin/activate`, or `.venv\Scripts\activate` on Windows) or prefix commands with `uv run`, e.g. `uv run pytest tests` or `uv run vpype flow_img examples/coffee.jpg show`.
 If `hnswlib` fails to build (it needs a C++ compiler), install `'.[fast,test]'` instead; it is only needed for `--hnsw_searcher`.
 
-The `flow_img` command is defined in `vpype_flow_imager/cli.py`, which vpype imports on every command; it only imports click and vpype, and loads the drawing code (`vpype_flow_imager.py`, numba, OpenCV, ...) when `flow_img` runs. Keep heavy imports out of it. After changing the plugin entry point in `setup.py`, reinstall (`pip install -e .`) so that vpype finds it.
+The `flow_img` and `spiral_img` commands are defined in `vpype_flow_imager/cli.py`, which vpype imports on every command; it only imports click and vpype, and loads the drawing code (`vpype_flow_imager.py` with numba, OpenCV, ...; `spiral.py` for the spiral) only when a command runs. Keep heavy imports out of it. After changing the plugin entry point in `setup.py`, reinstall (`pip install -e .`) so that vpype finds it.
 
 Run the tests:
 ```bash
