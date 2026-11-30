@@ -70,6 +70,12 @@ bit-identical to 1.1.0 for the same seed.
   takes longer than drawing a layer. `--cmyk -j 0` was slower than the default at 800px
   (5.4 s vs 2.2 s) and at 4000px (81 s vs 70 s), and 8% faster at 2000px.
 
+### Fixed
+
+- `--jobs` could deadlock on Linux: the worker processes were forked from a process
+  that runs threads (Python 3.12+ warns about this). They are now started with
+  `spawn`, as on Windows and macOS.
+
 ### Internal
 
 - Seed points are generated and filtered by compiled code (numba) instead of Python

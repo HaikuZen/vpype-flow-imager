@@ -28,6 +28,7 @@ from .noise import noise2_grid
 from .searchers import GridSearcher, BruteForceSearcher  # noqa: F401
 from . import jit
 import concurrent.futures
+import multiprocessing
 import functools
 import math
 import os
@@ -157,7 +158,10 @@ def draw_layers(img_layers, alpha, jobs=1, **kwargs):
     worker_kwargs = dict(kwargs, show_progress=False)  # per-worker bars would interleave
     tasks = [(i, layer, alpha, layer_seed, worker_kwargs)
              for (i, layer, alpha, layer_seed, _) in tasks]
-    with concurrent.futures.ProcessPoolExecutor(max_workers=n_jobs) as pool:
+    # spawn, not fork (the Linux default before Python 3.14): forking a process
+    # that runs threads (numba, OpenCV, BLAS) can deadlock the child
+    ctx = multiprocessing.get_context("spawn")
+    with concurrent.futures.ProcessPoolExecutor(max_workers=n_jobs, mp_context=ctx) as pool:
         futures = [pool.submit(_draw_layer, task) for task in tasks]
         with tqdm.tqdm(total=len(futures), desc="layers",
                        disable=not kwargs.get('show_progress', True)) as pbar:
