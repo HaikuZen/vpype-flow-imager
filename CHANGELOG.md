@@ -37,6 +37,11 @@ bit-identical to 1.1.0 for the same seed.
   plot"), with hidden-line removal: drawn front to back against the running
   horizon, cut exactly where lines cross. Options: `--pitch`, `--height`, `--gamma`,
   `--invert`, `--max_size`, `--occlude/--no_occlude`, `--layer`.
+- `halftone_img` command: newspaper-style circle halftone on a square or hexagonal
+  grid at any screen angle. Filled dots (a small spiral ending in a circle, dot area
+  ~ darkness) or outline circles; `--cmyk` draws one layer per ink at the standard
+  screen angles. Options: `--pitch`, `--style`, `--fill_pitch`, `--angle`, `--grid`,
+  `--gamma`, `--max_size`, `--cmyk`, `--layer`.
 - `scipy` is now listed as a dependency (it was already used, via scikit-image).
 
 ### Changed

@@ -41,5 +41,6 @@ setup(
             squiggle_img=vpype_flow_imager.cli:squiggle_img
             circles_img=vpype_flow_imager.cli:circles_img
             waves_img=vpype_flow_imager.cli:waves_img
+            halftone_img=vpype_flow_imager.cli:halftone_img
         ''',
 )

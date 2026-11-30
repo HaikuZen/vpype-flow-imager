@@ -2,7 +2,7 @@
 
 <img src="https://github.com/serycjon/vpype-flow-imager/blob/master/examples/coffee.jpg?raw=true" width="300" /> <img src="https://github.com/serycjon/vpype-flow-imager/blob/master/examples/coffee_out.png?raw=true" width="300" />
 
-[`vpype`](https://github.com/abey79/vpype) plug-in to convert images to line art for pen plotters. It adds six commands:
+[`vpype`](https://github.com/abey79/vpype) plug-in to convert images to line art for pen plotters. It adds seven commands:
 
 * `flow_img` - flow field line art, inspired by Sean M. Puckett's work and the "Creating evenly-spaced streamlines of arbitrary density" paper by Jobard and Lefer (above).
 * `spiral_img` - a single-line spiral halftone, see [Spiral halftone](#spiral-halftone).
@@ -10,10 +10,12 @@
 * `squiggle_img` - parallel lines that squiggle where the image is dark, optionally as a CMYK colour halftone, see [Squiggle lines](#squiggle-lines).
 * `circles_img` - concentric circles that squiggle where the image is dark, around any centre, see [Concentric circles](#concentric-circles).
 * `waves_img` - horizontal lines pushed up where the image is dark, hiding the lines behind them like a mountain range, see [Waves](#waves).
+* `halftone_img` - newspaper-style halftone: dots on a grid, sized by the image darkness, optionally in CMYK, see [Circle halftone](#circle-halftone).
 
 <img src="examples/coffee_spiral.png" width="300" /> <img src="examples/coffee_tsp.png" width="300" />
 <img src="examples/coffee_squiggle.png" width="300" /> <img src="examples/coffee_squiggle_cmyk.jpg" width="300" />
 <img src="examples/coffee_circles.png" width="300" /> <img src="examples/coffee_waves.png" width="300" />
+<img src="examples/coffee_halftone.png" width="300" /> <img src="examples/coffee_halftone_cmyk.jpg" width="300" />
 
 ## Getting Started
 
@@ -132,9 +134,9 @@ $ pipx inject vpype 'git+https://github.com/serycjon/vpype-flow-imager.git#egg=v
 
 If you still get errors, feel free to create an issue here on github, or ask around at the ([drawingbots discord](https://discordapp.com/invite/XHP3dBg)).
 
-`vpype spiral_img --help`, `vpype tsp_img --help`, `vpype squiggle_img --help`, `vpype circles_img --help` and `vpype waves_img --help` show the options of the other commands (also listed in [Spiral halftone](#spiral-halftone), [TSP art](#tsp-art), [Squiggle lines](#squiggle-lines), [Concentric circles](#concentric-circles) and [Waves](#waves)).
+`vpype spiral_img --help`, `vpype tsp_img --help`, `vpype squiggle_img --help`, `vpype circles_img --help`, `vpype waves_img --help` and `vpype halftone_img --help` show the options of the other commands (also listed in [Spiral halftone](#spiral-halftone), [TSP art](#tsp-art), [Squiggle lines](#squiggle-lines), [Concentric circles](#concentric-circles), [Waves](#waves) and [Circle halftone](#circle-halftone)).
 
-To create a SVG, combine the `flow_img` (or `spiral_img`, `tsp_img`, `squiggle_img`, `circles_img`, `waves_img`) command with the `write` command (check `vpype`'s documentation for more
+To create a SVG, combine the `flow_img` (or `spiral_img`, `tsp_img`, `squiggle_img`, `circles_img`, `waves_img`, `halftone_img`) command with the `write` command (check `vpype`'s documentation for more
 information). Here is an example:
 
 ```bash
@@ -527,6 +529,80 @@ Tips:
 * `--no_occlude` draws every line in full, as see-through waves.
 * `linesimplify` reduces the points a lot (for `coffee.jpg` on A4: from 65k to 7k segments) without visible change.
 
+## Circle halftone
+
+`halftone_img` draws a newspaper-style halftone: one dot per cell of a grid, sized by the darkness averaged over the cell. By default the dots are filled, drawn as a small spiral that ends in a full circle, and the dot *area* follows the darkness, so the amount of ink follows the image tone.
+
+```bash
+$ vpype halftone_img examples/coffee.jpg write coffee_halftone.svg show
+```
+
+<img src="examples/coffee_halftone.png" width="300" />
+
+With `--cmyk`, the image is split into cyan, magenta, yellow and black, each in its own layer on its own screen angle (15, 75, 0 and 45 degrees), as in colour printing. Plot each layer with the matching pen:
+
+```bash
+$ vpype halftone_img --cmyk examples/coffee.jpg write --layer-label "Pen%d" coffee_halftone_cmyk.svg show
+```
+
+<img src="examples/coffee_halftone_cmyk.jpg" width="300" />
+
+(a simulation of the four inks on paper)
+
+More examples:
+```bash
+# larger dots on a hexagonal grid
+$ vpype halftone_img -p 12 --grid hex photo.jpg write out.svg
+
+# outline circles instead of filled dots
+$ vpype halftone_img --style circle photo.jpg write out.svg
+
+# ready to plot: fit on A4 with a 1 cm margin, order the dots to shorten pen travel
+$ vpype halftone_img photo.jpg layout -m 1cm a4 linesort write out.svg
+```
+
+Options:
+```
+Usage: vpype halftone_img [OPTIONS] FILENAME
+
+  Circle halftone: dots on a grid, sized by the image darkness.
+
+  Like newspaper printing. The lines are in the coordinates of the input
+  image.
+
+Options:
+  -p, --pitch LENGTH       Distance between dot centres (in pixels of the
+                           resized image).  [default: 8]
+  --style [spiral|circle]  spiral: filled dots (a small spiral), dot area ~
+                           darkness. circle: outline circles, radius ~
+                           darkness.  [default: spiral]
+  -f, --fill_pitch LENGTH  Distance between the turns of the spiral filling a
+                           dot (in pixels of the resized image); about the pen
+                           width at the final size. Default: pitch / 8.
+  --angle ANGLE            Screen angle (counterclockwise). With --cmyk, the
+                           default keeps the standard ink angles and other
+                           values rotate all four screens.  [default: 45]
+  --grid [square|hex]      Dot grid.  [default: square]
+  -g, --gamma NUMBER       Darkness is raised to this power: >1 lightens mid-
+                           tones, <1 darkens them.  [default: 1.0]
+  --max_size LENGTH        The input image will be rescaled to have sides at
+                           most max_size px  [default: 800]
+  --cmyk                   Split the image into CMYK inks, each drawn on its
+                           own screen angle (C 15, M 75, Y 0, K 45 degrees)
+                           into consecutively numbered layers starting from
+                           `layer`.
+  -l, --layer LID          Target layer or 'new'. With --cmyk, the first
+                           (cyan) layer.
+  --help                   Show this message and exit.
+```
+
+Tips:
+* Set `--fill_pitch` to about your pen width at the final size, so that the filled dots come out solid without wasting ink. For `coffee.jpg` (resized to 800x533) on A4 with a 1 cm margin, 1 px of the resized image is about 0.24 mm, so the default `pitch / 8` = 1 suits a 0.25 mm fineliner.
+* Every dot is a separate line, so the pen lifts thousands of times. vpype's `linesort` orders them to shorten the travel between dots (for `coffee.jpg` on A4: less than half the pen-up distance).
+* `--style circle` draws outlines whose radius follows the darkness. The rings cover less of the paper, so this style is lighter and more graphic than the filled dots.
+* Very light cells get no dot at all (below 10% of the full dot size).
+* `--angle 45` (the default) is the classic screen angle: the eye notices the dot rows least along the diagonal.
+
 ## Development
 
 Install from a clone in editable mode, with the test dependencies:
@@ -542,7 +618,7 @@ $ uv pip install -e '.[all,test]'
 Then either activate it (`source .venv/bin/activate`, or `.venv\Scripts\activate` on Windows) or prefix commands with `uv run`, e.g. `uv run pytest tests` or `uv run vpype flow_img examples/coffee.jpg show`.
 If `hnswlib` fails to build (it needs a C++ compiler), install `'.[fast,test]'` instead; it is only needed for `--hnsw_searcher`.
 
-The `flow_img`, `spiral_img`, `tsp_img`, `squiggle_img`, `circles_img` and `waves_img` commands are defined in `vpype_flow_imager/cli.py`, which vpype imports on every command; it only imports click and vpype, and loads the drawing code (`vpype_flow_imager.py` with numba, OpenCV, ...; `spiral.py`; `tsp.py`; `squiggle.py`; `circles.py`; `waves.py`) only when a command runs. Keep heavy imports out of it. After changing the plugin entry point in `setup.py`, reinstall (`pip install -e .`) so that vpype finds it.
+The `flow_img`, `spiral_img`, `tsp_img`, `squiggle_img`, `circles_img`, `waves_img` and `halftone_img` commands are defined in `vpype_flow_imager/cli.py`, which vpype imports on every command; it only imports click and vpype, and loads the drawing code (`vpype_flow_imager.py` with numba, OpenCV, ...; `spiral.py`; `tsp.py`; `squiggle.py`; `circles.py`; `waves.py`; `halftone.py`) only when a command runs. Keep heavy imports out of it. After changing the plugin entry point in `setup.py`, reinstall (`pip install -e .`) so that vpype finds it.
 
 Run the tests:
 ```bash

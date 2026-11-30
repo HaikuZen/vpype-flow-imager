@@ -364,3 +364,53 @@ def waves_img(document, **kwargs):
 
 
 waves_img.help_group = "Plugins"
+
+
+@click.command("halftone_img", context_settings={'show_default': True})
+@click.argument("filename", type=vpype_cli.PathType(exists=True))
+@click.option(
+    "-p", "--pitch", default=8, type=vpype_cli.LengthType(),
+    help="Distance between dot centres (in pixels of the resized image).")
+@click.option(
+    "--style", type=click.Choice(["spiral", "circle"]), default="spiral",
+    help="spiral: filled dots (a small spiral), dot area ~ darkness. circle: "
+         "outline circles, radius ~ darkness.")
+@click.option(
+    "-f", "--fill_pitch", default=None, type=vpype_cli.LengthType(),
+    help="Distance between the turns of the spiral filling a dot (in pixels of "
+         "the resized image); about the pen width at the final size. Default: "
+         "pitch / 8.")
+@click.option(
+    "--angle", default=45, type=vpype_cli.AngleType(),
+    help="Screen angle (counterclockwise). With --cmyk, the default keeps the "
+         "standard ink angles and other values rotate all four screens.")
+@click.option(
+    "--grid", type=click.Choice(["square", "hex"]), default="square",
+    help="Dot grid.")
+@click.option(
+    "-g", "--gamma", default=1.0, type=vpype_cli.FloatType(),
+    help="Darkness is raised to this power: >1 lightens mid-tones, <1 darkens them.")
+@click.option(
+    "--max_size", default=800, type=vpype_cli.LengthType(),
+    help="The input image will be rescaled to have sides at most max_size px")
+@click.option(
+    "--cmyk", is_flag=True,
+    help="Split the image into CMYK inks, each drawn on its own screen angle (C 15, "
+         "M 75, Y 0, K 45 degrees) into consecutively numbered layers starting "
+         "from `layer`.")
+@click.option(
+    "-l", "--layer", type=vpype_cli.LayerType(accept_new=True), default=None,
+    help="Target layer or 'new'. With --cmyk, the first (cyan) layer.")
+@vpype_cli.global_processor
+def halftone_img(document, **kwargs):
+    """
+    Circle halftone: dots on a grid, sized by the image darkness.
+
+    Like newspaper printing. The lines are in the coordinates of the input
+    image.
+    """
+    from .halftone import halftone_img as run
+    return run(document, **kwargs)
+
+
+halftone_img.help_group = "Plugins"
