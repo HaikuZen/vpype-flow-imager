@@ -189,3 +189,41 @@ def spiral_img(document, **kwargs):
 
 
 spiral_img.help_group = "Plugins"
+
+
+@click.command("tsp_img", context_settings={'show_default': True})
+@click.argument("filename", type=vpype_cli.PathType(exists=True))
+@click.option(
+    "-n", "--points", default=15000, type=vpype_cli.IntegerType(),
+    help="Number of stipple points the line passes through. More points: more "
+         "detail and a longer plot.")
+@click.option(
+    "-i", "--iterations", default=30, type=vpype_cli.IntegerType(),
+    help="Stippling (Lloyd) iterations: more iterations spread the points more "
+         "evenly, but take longer.")
+@click.option(
+    "-g", "--gamma", default=1.0, type=vpype_cli.FloatType(),
+    help="Darkness is raised to this power: >1 lightens mid-tones, <1 darkens them.")
+@click.option(
+    "--max_size", default=800, type=vpype_cli.LengthType(),
+    help="The input image will be rescaled to have sides at most max_size px")
+@click.option(
+    "-s", "--seed", type=vpype_cli.IntegerType(),
+    help="PRNG seed (overriding vpype seed)")
+@click.option(
+    "-l", "--layer", type=vpype_cli.LayerType(accept_new=True), default=None,
+    help="Target layer or 'new'.")
+@vpype_cli.global_processor
+def tsp_img(document, **kwargs):
+    """
+    TSP art: one continuous line through stipple points.
+
+    Points are placed with a density following the image darkness (weighted
+    Voronoi stippling) and joined by a short, (almost) non-crossing path. The
+    lines are in the coordinates of the input image.
+    """
+    from .tsp import tsp_img as run
+    return run(document, **kwargs)
+
+
+tsp_img.help_group = "Plugins"

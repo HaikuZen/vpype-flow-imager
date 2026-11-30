@@ -19,6 +19,11 @@ bit-identical to 1.1.0 for the same seed.
 - `spiral_img` command: single-line spiral halftone ("squiggle spiral"). The squiggle
   amplitude follows the image darkness. Options: `--pitch`, `--amplitude`,
   `--wavelength`, `--gamma`, `--max_size`, `--cover`, `--layer`.
+- `tsp_img` command: TSP art, one continuous non-crossing line through stipple
+  points (weighted Voronoi stippling with density ~ darkness squared, Hilbert-order
+  tour improved by 2-opt, numba-compiled when available). Options: `--points`,
+  `--iterations`, `--gamma`, `--max_size`, `--seed`, `--layer`.
+- `scipy` is now listed as a dependency (it was already used, via scikit-image).
 
 ### Changed
 

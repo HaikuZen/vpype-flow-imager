@@ -2,12 +2,13 @@
 
 <img src="https://github.com/serycjon/vpype-flow-imager/blob/master/examples/coffee.jpg?raw=true" width="300" /> <img src="https://github.com/serycjon/vpype-flow-imager/blob/master/examples/coffee_out.png?raw=true" width="300" />
 
-[`vpype`](https://github.com/abey79/vpype) plug-in to convert images to line art for pen plotters. It adds two commands:
+[`vpype`](https://github.com/abey79/vpype) plug-in to convert images to line art for pen plotters. It adds three commands:
 
 * `flow_img` - flow field line art, inspired by Sean M. Puckett's work and the "Creating evenly-spaced streamlines of arbitrary density" paper by Jobard and Lefer (above).
-* `spiral_img` - a single-line spiral halftone, see [Spiral halftone](#spiral-halftone):
+* `spiral_img` - a single-line spiral halftone, see [Spiral halftone](#spiral-halftone).
+* `tsp_img` - TSP art: one continuous, non-crossing line through stipple points, see [TSP art](#tsp-art).
 
-<img src="examples/coffee_spiral.png" width="300" />
+<img src="examples/coffee_spiral.png" width="300" /> <img src="examples/coffee_tsp.png" width="300" />
 
 ## Getting Started
 
@@ -126,9 +127,9 @@ $ pipx inject vpype 'git+https://github.com/serycjon/vpype-flow-imager.git#egg=v
 
 If you still get errors, feel free to create an issue here on github, or ask around at the ([drawingbots discord](https://discordapp.com/invite/XHP3dBg)).
 
-`vpype spiral_img --help` shows the options of the spiral command (also listed in [Spiral halftone](#spiral-halftone)).
+`vpype spiral_img --help` and `vpype tsp_img --help` show the options of the other two commands (also listed in [Spiral halftone](#spiral-halftone) and [TSP art](#tsp-art)).
 
-To create a SVG, combine the `flow_img` (or `spiral_img`) command with the `write` command (check `vpype`'s documentation for more
+To create a SVG, combine the `flow_img` (or `spiral_img`, `tsp_img`) command with the `write` command (check `vpype`'s documentation for more
 information). Here is an example:
 
 ```bash
@@ -268,6 +269,66 @@ Tips:
 * Transparent pixels (e.g. in an RGBA png) get no squiggle, as if they were white.
 * For colour, draw one spiral per separated channel image into separate layers, as in the CMYK example for `flow_img` above (e.g. `spiral_img -l 1 C.jpg spiral_img -l 2 M.jpg ...`).
 
+## TSP art
+
+`tsp_img` draws the image as one continuous line that never crosses itself, like a scribble made without lifting the pen ("TSP art", after the travelling salesman problem):
+
+1. Points are spread over the image, denser where it is darker (weighted Voronoi stippling, Secord 2002). The density follows the *square* of the darkness, so that the amount of line drawn, not just the number of points, follows the image tone.
+2. A short path through all points is found: points in Hilbert-curve order, then improved with 2-opt moves until no move makes it shorter. This also removes the crossings.
+3. The closed loop is cut at its longest edge, leaving an open line.
+
+```bash
+$ vpype tsp_img examples/coffee.jpg write coffee_tsp.svg show
+```
+
+<img src="examples/coffee_tsp.png" width="300" />
+
+It takes a few seconds for the default 15000 points, most of it in the stippling. The 2-opt step is compiled with `numba` when installed (`[fast]` or `[all]`), about 10x faster; the result is the same without it.
+
+More examples:
+```bash
+# more detail (a longer plot)
+$ vpype tsp_img -n 30000 photo.jpg write out.svg
+
+# reproducible: the same seed gives the same line
+$ vpype tsp_img -s 42 photo.jpg write out.svg
+
+# ready to plot: fit on A4 with a 1 cm margin
+$ vpype tsp_img photo.jpg layout -m 1cm a4 write out.svg
+```
+
+Options:
+```
+Usage: vpype tsp_img [OPTIONS] FILENAME
+
+  TSP art: one continuous line through stipple points.
+
+  Points are placed with a density following the image darkness (weighted
+  Voronoi stippling) and joined by a short, (almost) non-crossing path. The
+  lines are in the coordinates of the input image.
+
+Options:
+  -n, --points NUMBER      Number of stipple points the line passes through.
+                           More points: more detail and a longer plot.
+                           [default: 15000]
+  -i, --iterations NUMBER  Stippling (Lloyd) iterations: more iterations
+                           spread the points more evenly, but take longer.
+                           [default: 30]
+  -g, --gamma NUMBER       Darkness is raised to this power: >1 lightens mid-
+                           tones, <1 darkens them.  [default: 1.0]
+  --max_size LENGTH        The input image will be rescaled to have sides at
+                           most max_size px  [default: 800]
+  -s, --seed NUMBER        PRNG seed (overriding vpype seed)
+  -l, --layer LID          Target layer or 'new'.
+  --help                   Show this message and exit.
+```
+
+Tips:
+* `--points` sets the level of detail. Areas with no darkness at all (pure white, or transparent pixels) get no points, so the line jumps across them with long straight segments.
+* `--gamma` above 1 empties the light areas faster; below 1 fills them more.
+* Fewer `--iterations` are faster but leave the points more clumped; 30 is plenty for most images.
+* Without `--seed`, the result follows vpype's global seed (`vpype -s 42 tsp_img ...`).
+
 ## Development
 
 Install from a clone in editable mode, with the test dependencies:
@@ -283,7 +344,7 @@ $ uv pip install -e '.[all,test]'
 Then either activate it (`source .venv/bin/activate`, or `.venv\Scripts\activate` on Windows) or prefix commands with `uv run`, e.g. `uv run pytest tests` or `uv run vpype flow_img examples/coffee.jpg show`.
 If `hnswlib` fails to build (it needs a C++ compiler), install `'.[fast,test]'` instead; it is only needed for `--hnsw_searcher`.
 
-The `flow_img` and `spiral_img` commands are defined in `vpype_flow_imager/cli.py`, which vpype imports on every command; it only imports click and vpype, and loads the drawing code (`vpype_flow_imager.py` with numba, OpenCV, ...; `spiral.py` for the spiral) only when a command runs. Keep heavy imports out of it. After changing the plugin entry point in `setup.py`, reinstall (`pip install -e .`) so that vpype finds it.
+The `flow_img`, `spiral_img` and `tsp_img` commands are defined in `vpype_flow_imager/cli.py`, which vpype imports on every command; it only imports click and vpype, and loads the drawing code (`vpype_flow_imager.py` with numba, OpenCV, ...; `spiral.py`; `tsp.py`) only when a command runs. Keep heavy imports out of it. After changing the plugin entry point in `setup.py`, reinstall (`pip install -e .`) so that vpype finds it.
 
 Run the tests:
 ```bash

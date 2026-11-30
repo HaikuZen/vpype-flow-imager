@@ -23,6 +23,7 @@ setup(
         'opencv-python-headless',  # headless not to conflict with QT versions in vpype show
         'tqdm',
         'scikit-image',
+        'scipy',
         'pillow',
     ],
     extras_require={
@@ -36,5 +37,6 @@ setup(
             [vpype.plugins]
             vpype_flow_imager=vpype_flow_imager.cli:vpype_flow_imager
             spiral_img=vpype_flow_imager.cli:spiral_img
+            tsp_img=vpype_flow_imager.cli:tsp_img
         ''',
 )
