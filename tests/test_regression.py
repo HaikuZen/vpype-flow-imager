@@ -66,6 +66,8 @@ def test_jit_matches_python_other_seed_and_options():
     assert harness.compare_layers(a, b, atol=0) is None
 
 
+# fork() of a multi-threaded process can deadlock; Python 3.12+ warns about it
+@pytest.mark.filterwarnings("error:.*multi-threaded.*fork:DeprecationWarning")
 @pytest.mark.parametrize("jobs", [2, 4, None])
 def test_parallel_layers_match_sequential(jobs):
     expected = harness.load_layers(ref.ref_path("cmyk"))

@@ -10,9 +10,8 @@ import math
 
 import numpy as np
 
-from .spiral import (_arc_length, _theta_at_arc_length, darkness_map, resize_to_max,
-                     sample_bilinear, to_gray)
-from .squiggle import CMYK_ANGLES
+from .imaging import CMYK_ANGLES, SourceImage, sample_bilinear
+from .spiral import _arc_length, _theta_at_arc_length
 
 # below this fraction of the largest dot radius, no dot is drawn
 MIN_DOT = 0.1
@@ -112,38 +111,16 @@ def circle_halftone(darkness, pitch=8.0, style="spiral", fill_pitch=None, angle=
 def halftone_img(document, filename, pitch, style, fill_pitch, angle, grid, gamma,
                  max_size, cmyk, layer):
     """ The body of the `halftone_img` command (defined in cli.py) """
-    import click
-    import cv2
-    import vpype as vp
     import vpype_cli
 
-    img = cv2.imread(filename, cv2.IMREAD_UNCHANGED)
-    if img is None:
-        raise click.BadParameter(f"cannot read image {filename}")
-    gray, alpha = to_gray(img)
-    small_alpha = resize_to_max(alpha, max_size) if alpha is not None else None
-    if cmyk:
-        if img.ndim != 3 or img.shape[2] < 3:
-            raise click.BadParameter("--cmyk needs a colour image")
-        from .vpype_flow_imager import split_cmyk
-        channels = [ch[:, :, 0] for ch in split_cmyk(img.copy())]
-        # the default --angle (45, the usual black screen) keeps the standard angles
-        angles = [a + angle - 45.0 for a in CMYK_ANGLES]
-    else:
-        channels = [gray]
-        angles = [angle]
-
+    src = SourceImage(filename, max_size)
+    channels = src.channels(cmyk)
+    # with --cmyk, the default --angle (45, the usual black screen) keeps the
+    # standard ink angles
+    angles = [a + angle - 45.0 for a in CMYK_ANGLES] if cmyk else [angle]
     target = vpype_cli.single_to_layer_id(layer, document)
     for i, (channel, ang) in enumerate(zip(channels, angles)):
-        small = resize_to_max(channel, max_size)
-        scale_to_orig = channel.shape[0] / float(small.shape[0])
-        darkness = darkness_map(small, pitch, gamma=gamma, alpha=small_alpha)
-        lc = vp.LineCollection()
-        for dot in circle_halftone(darkness, pitch=pitch, style=style,
-                                   fill_pitch=fill_pitch, angle=ang, grid=grid):
-            dot = scale_to_orig * dot
-            lc.append(dot[:, 0] + dot[:, 1] * 1.j)
-        document.add(lc, target + i)
-    document.extend_page_size((float(img.shape[1]), float(img.shape[0])))
-    document.add_to_sources(filename)
-    return document
+        dots = circle_halftone(src.darkness(pitch, gamma, channel=channel), pitch=pitch,
+                               style=style, fill_pitch=fill_pitch, angle=ang, grid=grid)
+        src.add_paths(document, dots, target + i)
+    return src.finish(document)

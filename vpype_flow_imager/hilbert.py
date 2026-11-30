@@ -18,7 +18,7 @@ import sys
 
 import numpy as np
 
-from .spiral import darkness_map, resize_to_max, to_gray
+from .imaging import SourceImage
 
 
 class _MeanDarkness:
@@ -127,26 +127,10 @@ def hilbert_halftone(darkness, pitch=1.5, max_cell=None):
 
 def hilbert_img(document, filename, pitch, max_cell, gamma, max_size, layer):
     """ The body of the `hilbert_img` command (defined in cli.py) """
-    import click
-    import cv2
-    import vpype as vp
     import vpype_cli
 
-    img = cv2.imread(filename, cv2.IMREAD_UNCHANGED)
-    if img is None:
-        raise click.BadParameter(f"cannot read image {filename}")
-    gray, alpha = to_gray(img)
-    small = resize_to_max(gray, max_size)
-    small_alpha = resize_to_max(alpha, max_size) if alpha is not None else None
-    scale_to_orig = gray.shape[0] / float(small.shape[0])
-
+    src = SourceImage(filename, max_size)
     # a light blur only: the cells average the darkness themselves
-    darkness = darkness_map(small, 1.0, gamma=gamma, alpha=small_alpha)
-    lc = vp.LineCollection()
-    for path in hilbert_halftone(darkness, pitch=pitch, max_cell=max_cell):
-        path = scale_to_orig * path
-        lc.append(path[:, 0] + path[:, 1] * 1.j)
-    document.add(lc, vpype_cli.single_to_layer_id(layer, document))
-    document.extend_page_size((float(img.shape[1]), float(img.shape[0])))
-    document.add_to_sources(filename)
-    return document
+    paths = hilbert_halftone(src.darkness(1.0, gamma), pitch=pitch, max_cell=max_cell)
+    src.add_paths(document, paths, vpype_cli.single_to_layer_id(layer, document))
+    return src.finish(document)

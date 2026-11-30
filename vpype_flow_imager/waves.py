@@ -10,7 +10,7 @@ import math
 
 import numpy as np
 
-from .spiral import darkness_map, resize_to_max, to_gray
+from .imaging import SourceImage
 
 
 def _visible_runs(x, y, horizon, eps=1e-9):
@@ -87,27 +87,10 @@ def waves(darkness, pitch=6.0, height=6.0, step=1.0, occlude=True):
 def waves_img(document, filename, pitch, height, gamma, invert, max_size, occlude,
               layer):
     """ The body of the `waves_img` command (defined in cli.py) """
-    import click
-    import cv2
-    import vpype as vp
     import vpype_cli
 
-    img = cv2.imread(filename, cv2.IMREAD_UNCHANGED)
-    if img is None:
-        raise click.BadParameter(f"cannot read image {filename}")
-    gray, alpha = to_gray(img)
-    small = resize_to_max(gray, max_size)
-    small_alpha = resize_to_max(alpha, max_size) if alpha is not None else None
-    scale_to_orig = gray.shape[0] / float(small.shape[0])
-
-    if invert:
-        small = 255 - small
-    darkness = darkness_map(small, pitch, gamma=gamma, alpha=small_alpha)
-    lc = vp.LineCollection()
-    for path in waves(darkness, pitch=pitch, height=height, occlude=occlude):
-        path = scale_to_orig * path
-        lc.append(path[:, 0] + path[:, 1] * 1.j)
-    document.add(lc, vpype_cli.single_to_layer_id(layer, document))
-    document.extend_page_size((float(img.shape[1]), float(img.shape[0])))
-    document.add_to_sources(filename)
-    return document
+    src = SourceImage(filename, max_size)
+    paths = waves(src.darkness(pitch, gamma, invert=invert), pitch=pitch, height=height,
+                  occlude=occlude)
+    src.add_paths(document, paths, vpype_cli.single_to_layer_id(layer, document))
+    return src.finish(document)

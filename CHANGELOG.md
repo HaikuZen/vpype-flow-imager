@@ -70,12 +70,22 @@ bit-identical to 1.1.0 for the same seed.
   takes longer than drawing a layer. `--cmyk -j 0` was slower than the default at 800px
   (5.4 s vs 2.2 s) and at 4000px (81 s vs 70 s), and 8% faster at 2000px.
 
+### Fixed
+
+- `--jobs` could deadlock on Linux: the worker processes were forked from a process
+  that runs threads (Python 3.12+ warns about this). They are now started with
+  `spawn`, as on Windows and macOS.
+
 ### Internal
 
 - Seed points are generated and filtered by compiled code (numba) instead of Python
   calls per point; this was most of the remaining drawing time.
 - Numba-compiled OpenSimplex noise grid (bit-identical to the NumPy version, ~60x faster).
 - The edge flow field uses `np.copyto(where=)` instead of boolean-index assignment.
+- The image handling shared by the new commands (loading, resizing, darkness map,
+  CMYK split, adding paths to the document) is in one module, `imaging.py`; the output
+  of every command is unchanged. `--cmyk` in `squiggle_img` / `halftone_img` no longer
+  imports numba.
 - The tests run on GitHub Actions for every push and pull request: Linux (Python 3.10
   and 3.13, all extras), Windows (Python 3.12, with numba) and Linux without numba.
 - Comparisons with the saved reference drawings allow 1e-9 px: on Linux, `np.sin` /
