@@ -1,5 +1,57 @@
 [build-system]
-requires = ["setuptools", "wheel", "numpy"]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vpype-flow-imager"
+version = "1.2.0"
+description = "vpype plug-in that converts images to line art for pen plotters: flow fields, spiral and Hilbert halftones, TSP art and more."
+readme = "README.md"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
+authors = [{ name = "Jonas Serych" }]
+requires-python = ">=3.10"
+dependencies = [
+    "click",
+    "numpy",
+    "vpype>=1.10,<2.0",
+    "opencv-python-headless",  # headless not to conflict with QT versions in vpype show
+    "tqdm",
+    "scipy",
+    "pillow",
+]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Topic :: Artistic Software",
+    "Topic :: Multimedia :: Graphics",
+]
+
+[project.optional-dependencies]
+# numba compiles the flow_img tracer and the tsp_img 2-opt; used automatically when installed
+fast = ["numba"]
+all = ["hnswlib>=0.5.0", "numba"]
+# opensimplex is only the reference the vectorised noise is tested against
+test = ["pytest", "opensimplex>=0.4,<0.5"]
+
+[project.urls]
+Homepage = "https://github.com/HaikuZen/vpype-flow-imager"
+Original = "https://github.com/serycjon/vpype-flow-imager"
+
+[project.entry-points."vpype.plugins"]
+vpype_flow_imager = "vpype_flow_imager.cli:vpype_flow_imager"
+spiral_img = "vpype_flow_imager.cli:spiral_img"
+tsp_img = "vpype_flow_imager.cli:tsp_img"
+squiggle_img = "vpype_flow_imager.cli:squiggle_img"
+circles_img = "vpype_flow_imager.cli:circles_img"
+waves_img = "vpype_flow_imager.cli:waves_img"
+halftone_img = "vpype_flow_imager.cli:halftone_img"
+hilbert_img = "vpype_flow_imager.cli:hilbert_img"
+
+[tool.setuptools]
+packages = ["vpype_flow_imager"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
 
 [tool.black]
 line-length = 95
