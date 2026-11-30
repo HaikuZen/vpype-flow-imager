@@ -179,7 +179,7 @@ An explicit spacing option still wins; if it would put lines closer than about t
 $ vpype spiral_img --width 20cm --pen 0.3mm photo.jpg layout a4 write out.svg
 ```
 
-Use `layout` without `-m` (`--fit-to-margins`) after `--width`: `-m` scales the drawing to the page again, and the spacing no longer matches the pen.
+Make `--width` the size you will actually plot, and don't resize the drawing afterwards: vpype's `layout -m` (`--fit-to-margins`), `scaleto` or `scale` shrink or stretch the line spacing with the drawing, and the plot comes out darker or lighter than intended. `layout` without `-m` only centres the drawing on the page. For A4 with 1 cm margins, use `--width 19cm`; for portrait images, pick a width that keeps the height on the page (19 cm wide at 2:3 is 28.5 cm tall, more than A4's 27.7 cm).
 
 The example images in this README are drawn with hairlines, so a real pen plot is darker, especially in the mid-tones, because the pen adds its own width around every line and dot. `--gamma` above 1 lightens the mid-tones to compensate (try 1.3 to 1.6).
 
@@ -273,8 +273,8 @@ $ vpype spiral_img --cover photo.jpg write out.svg
 # lighter mid-tones, a bolder squiggle in the darks
 $ vpype spiral_img -g 1.5 -a 1 photo.jpg write out.svg
 
-# ready to plot: fit on A4 with a 1 cm margin, drop the redundant points
-$ vpype spiral_img photo.jpg layout -m 1cm a4 linesimplify write out.svg
+# ready to plot: 19 cm wide (A4 minus 1 cm margins) for a 0.3 mm pen, centred on A4, drop the redundant points
+$ vpype spiral_img --width 19cm --pen 0.3mm photo.jpg layout a4 linesimplify write out.svg
 ```
 
 Options:
@@ -347,8 +347,8 @@ $ vpype tsp_img -n 30000 photo.jpg write out.svg
 # reproducible: the same seed gives the same line
 $ vpype tsp_img -s 42 photo.jpg write out.svg
 
-# ready to plot: fit on A4 with a 1 cm margin
-$ vpype tsp_img photo.jpg layout -m 1cm a4 write out.svg
+# ready to plot: 19 cm wide (A4 minus 1 cm margins) for a 0.3 mm pen, centred on A4
+$ vpype tsp_img --width 19cm --pen 0.3mm photo.jpg layout a4 write out.svg
 ```
 
 Options:
@@ -418,8 +418,8 @@ $ vpype squiggle_img -p 3 --angle 45 photo.jpg write out.svg
 # one continuous line: the lines joined back and forth
 $ vpype squiggle_img --connect photo.jpg write out.svg
 
-# ready to plot: fit on A4 with a 1 cm margin, drop the redundant points
-$ vpype squiggle_img photo.jpg layout -m 1cm a4 linesimplify write out.svg
+# ready to plot: 19 cm wide (A4 minus 1 cm margins) for a 0.3 mm pen, centred on A4, drop the redundant points
+$ vpype squiggle_img --width 19cm --pen 0.3mm photo.jpg layout a4 linesimplify write out.svg
 ```
 
 Options:
@@ -490,8 +490,8 @@ $ vpype circles_img photo.jpg write out.svg
 # finer rings
 $ vpype circles_img -p 3 photo.jpg write out.svg
 
-# ready to plot: fit on A4 with a 1 cm margin, drop the redundant points
-$ vpype circles_img photo.jpg layout -m 1cm a4 linesimplify write out.svg
+# ready to plot: 19 cm wide (A4 minus 1 cm margins) for a 0.3 mm pen, centred on A4, drop the redundant points
+$ vpype circles_img --width 19cm --pen 0.3mm photo.jpg layout a4 linesimplify write out.svg
 ```
 
 Options:
@@ -559,8 +559,8 @@ $ vpype waves_img -p 8 -h 10 photo.jpg write out.svg
 # peaks for bright areas (e.g. a light subject on a dark background)
 $ vpype waves_img -i photo.jpg write out.svg
 
-# ready to plot: fit on A4 with a 1 cm margin, drop the redundant points
-$ vpype waves_img photo.jpg layout -m 1cm a4 linesimplify write out.svg
+# ready to plot: 19 cm wide (A4 minus 1 cm margins) for a 0.3 mm pen, centred on A4, drop the redundant points
+$ vpype waves_img --width 19cm --pen 0.3mm photo.jpg layout a4 linesimplify write out.svg
 ```
 
 Options:
@@ -633,8 +633,8 @@ $ vpype halftone_img -p 12 --grid hex photo.jpg write out.svg
 # outline circles instead of filled dots
 $ vpype halftone_img --style circle photo.jpg write out.svg
 
-# ready to plot: fit on A4 with a 1 cm margin, order the dots to shorten pen travel
-$ vpype halftone_img photo.jpg layout -m 1cm a4 linesort write out.svg
+# ready to plot: 19 cm wide (A4 minus 1 cm margins) for a 0.3 mm pen, centred on A4, order the dots to shorten pen travel
+$ vpype halftone_img --width 19cm --pen 0.3mm photo.jpg layout a4 linesort write out.svg
 ```
 
 Options:
@@ -681,7 +681,7 @@ Options:
 ```
 
 Tips:
-* Set `--fill_pitch` to about your pen width at the final size, so that the filled dots come out solid without wasting ink. For `coffee.jpg` (resized to 800x533) on A4 with a 1 cm margin, 1 px of the resized image is about 0.24 mm, so the default `pitch / 8` = 1 suits a 0.25 mm fineliner.
+* Set `--fill_pitch` to about your pen width at the final size, so that the filled dots come out solid without wasting ink. For `coffee.jpg` (resized to 800x533) on A4 with a 1 cm margin, 1 px of the resized image is about 0.24 mm, so the default `pitch / 8` = 1 suits a 0.25 mm fineliner. Simpler: give `--width` and `--pen`, which set both the dot spacing and the fill for your pen (see [Final size and pen width](#final-size-and-pen-width)).
 * Every dot is a separate line, so the pen lifts thousands of times. vpype's `linesort` orders them to shorten the travel between dots (for `coffee.jpg` on A4: less than half the pen-up distance).
 * `--style circle` draws outlines whose radius follows the darkness. The rings cover less of the paper, so this style is lighter and more graphic than the filled dots.
 * Very light cells get no dot at all (below 10% of the full dot size).
@@ -710,8 +710,8 @@ $ vpype hilbert_img -p 3 photo.jpg write out.svg
 # finer in the highlights: limit the largest cells
 $ vpype hilbert_img -m 12 photo.jpg write out.svg
 
-# ready to plot: fit on A4 with a 1 cm margin
-$ vpype hilbert_img photo.jpg layout -m 1cm a4 write out.svg
+# ready to plot: 19 cm wide (A4 minus 1 cm margins) for a 0.3 mm pen, centred on A4
+$ vpype hilbert_img --width 19cm --pen 0.3mm photo.jpg layout a4 write out.svg
 ```
 
 Options:
@@ -744,7 +744,7 @@ Options:
 ```
 
 Tips:
-* `--pitch` is the line spacing in black areas. For `coffee.jpg` on A4 with a 1 cm margin, the default 1.5 px is about 0.36 mm, so use a fine pen (0.1-0.2 mm) or a larger `--pitch`.
+* `--pitch` is the line spacing in black areas. For `coffee.jpg` on A4 with a 1 cm margin, the default 1.5 px is about 0.36 mm, so use a fine pen (0.1-0.2 mm) or a larger `--pitch`, or give `--width` and `--pen` to set the spacing for your pen (see [Final size and pen width](#final-size-and-pen-width)).
 * `--max_cell` sets how open the white areas are; smaller values keep more of the curve's maze structure visible in the highlights.
 * Non-square images are covered by slightly stretched curves (at most 1.5:1 for any aspect ratio), so the folds can be a little wider than tall or the other way round.
 * The line is made of short right-angled steps; `linesimplify` reduces it only a little (for `coffee.jpg` on A4: from 75k to 68k segments).
