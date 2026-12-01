@@ -257,7 +257,7 @@ You can control the result line density by changing the `--min_sep` and `--max_s
 
 You can also locally override the vpype PRNG seed using the `--seed` and `--flow_seed` parameters.  The `--flow_seed` is used only in the flow field construction, so if you want to create a multi-layer svg (e.g. CMYK), you can do something like
 ```bash
-vpype flow_img -fs 42 -l 1 C.jpg flow_img -fs 42 -l 2 M.jpg flow_img -fs 42 -l 3 Y.jpg flow_img -fs 42 -l 4 K.jpg write --layer-label "Pen%d" cmyk.svg show
+vpype flow_img -fs 42 -l 1 C.jpg flow_img -fs 42 -l 2 M.jpg flow_img -fs 42 -l 3 Y.jpg flow_img -fs 42 -l 4 K.jpg write --layer-label "Pen%%d" cmyk.svg show
 ```
 By specifying the same `-fs` (`--flow_seed`) for all the layers, you will get the same flowline directions on all the layers.
 
@@ -303,7 +303,7 @@ $ vpype spiral_img -p 3 photo.jpg write out.svg
 $ vpype spiral_img --cover photo.jpg write out.svg
 
 # colour: one spiral per CMYK ink, each a quarter turn from the last, so they interleave
-$ vpype spiral_img --cmyk --width 19cm --pen 0.3mm photo.jpg write --layer-label "Pen%d" out.svg
+$ vpype spiral_img --cmyk --width 19cm --pen 0.3mm photo.jpg write --layer-label "Pen%%d" out.svg
 
 # lighter mid-tones, a bolder squiggle in the darks
 $ vpype spiral_img -g 1.5 -a 1 photo.jpg write out.svg
@@ -389,7 +389,7 @@ $ vpype tsp_img -n 30000 photo.jpg write out.svg
 $ vpype tsp_img -s 42 photo.jpg write out.svg
 
 # colour: one line per CMYK ink, each through its own stipple points
-$ vpype tsp_img --cmyk photo.jpg write --layer-label "Pen%d" out.svg
+$ vpype tsp_img --cmyk photo.jpg write --layer-label "Pen%%d" out.svg
 
 # ready to plot: 19 cm wide (A4 minus 1 cm margins) for a 0.3 mm pen, centred on A4
 $ vpype tsp_img --width 19cm --pen 0.3mm photo.jpg layout a4 write out.svg
@@ -452,7 +452,7 @@ $ vpype squiggle_img examples/coffee.jpg write coffee_squiggle.svg show
 With `--cmyk`, the image is split into cyan, magenta, yellow and black, each drawn in its own layer at its own angle (15, 75, 0 and 45 degrees, the screen angles of colour printing, which avoid moiré between the inks). Plot each layer with the matching pen:
 
 ```bash
-$ vpype squiggle_img --cmyk examples/coffee.jpg write --layer-label "Pen%d" coffee_squiggle_cmyk.svg show
+$ vpype squiggle_img --cmyk examples/coffee.jpg write --layer-label "Pen%%d" coffee_squiggle_cmyk.svg show
 ```
 
 <img src="examples/coffee_squiggle_cmyk.jpg" width="300" />
@@ -540,7 +540,7 @@ $ vpype circles_img photo.jpg write out.svg
 $ vpype circles_img -p 3 photo.jpg write out.svg
 
 # colour: one set of rings per CMYK ink, each a quarter pitch further out
-$ vpype circles_img --cmyk --width 19cm --pen 0.3mm photo.jpg write --layer-label "Pen%d" out.svg
+$ vpype circles_img --cmyk --width 19cm --pen 0.3mm photo.jpg write --layer-label "Pen%%d" out.svg
 
 # ready to plot: 19 cm wide (A4 minus 1 cm margins) for a 0.3 mm pen, centred on A4, drop the redundant points
 $ vpype circles_img --width 19cm --pen 0.3mm photo.jpg layout a4 linesimplify write out.svg
@@ -675,7 +675,7 @@ $ vpype halftone_img examples/coffee.jpg write coffee_halftone.svg show
 With `--cmyk`, the image is split into cyan, magenta, yellow and black, each in its own layer on its own screen angle (15, 75, 0 and 45 degrees), as in colour printing. Plot each layer with the matching pen:
 
 ```bash
-$ vpype halftone_img --cmyk examples/coffee.jpg write --layer-label "Pen%d" coffee_halftone_cmyk.svg show
+$ vpype halftone_img --cmyk examples/coffee.jpg write --layer-label "Pen%%d" coffee_halftone_cmyk.svg show
 ```
 
 <img src="examples/coffee_halftone_cmyk.jpg" width="300" />
@@ -768,7 +768,7 @@ $ vpype hilbert_img -p 3 photo.jpg write out.svg
 $ vpype hilbert_img -m 12 photo.jpg write out.svg
 
 # colour: one curve per CMYK ink, the grids shifted by half a cell so the curves stay apart
-$ vpype hilbert_img --cmyk photo.jpg write --layer-label "Pen%d" out.svg
+$ vpype hilbert_img --cmyk photo.jpg write --layer-label "Pen%%d" out.svg
 
 # ready to plot: 19 cm wide (A4 minus 1 cm margins) for a 0.3 mm pen, centred on A4
 $ vpype hilbert_img --width 19cm --pen 0.3mm photo.jpg layout a4 write out.svg
