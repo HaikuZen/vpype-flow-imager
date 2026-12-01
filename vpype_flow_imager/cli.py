@@ -174,7 +174,7 @@ vpype_flow_imager.help_group = "Plugins"
 @click.option(
     "-p", "--pitch", default=None, type=vpype_cli.LengthType(),
     help="Distance between the turns of the spiral (in pixels of the resized image). "
-         "Default: 5, or 4 pen widths with --pen.")
+         "Default: 5, or 4 pen widths with --pen (8 per ink with --cmyk).")
 @click.option(
     "-a", "--amplitude", default=0.9, type=vpype_cli.FloatType(),
     help="Squiggle half-width in black areas, as a fraction of half the pitch "
@@ -194,8 +194,12 @@ vpype_flow_imager.help_group = "Plugins"
     help="Extend the spiral to the image corners, cut at the image border (several "
          "lines), instead of a single line inside the inscribed circle.")
 @click.option(
+    "--cmyk", is_flag=True,
+    help="Split the image into CMYK inks, each drawn as its own spiral, a quarter turn from the previous one, into consecutively "
+         "numbered, coloured layers starting from `layer`.")
+@click.option(
     "-l", "--layer", type=vpype_cli.LayerType(accept_new=True), default=None,
-    help="Target layer or 'new'.")
+    help="Target layer or 'new'. With --cmyk, the first (cyan) layer.")
 @size_options("Sets the turn spacing to 4 pen widths.")
 @vpype_cli.global_processor
 def spiral_img(document, **kwargs):
@@ -233,8 +237,12 @@ spiral_img.help_group = "Plugins"
     "-s", "--seed", type=vpype_cli.IntegerType(),
     help="PRNG seed (overriding vpype seed)")
 @click.option(
+    "--cmyk", is_flag=True,
+    help="Split the image into CMYK inks, each drawn as its own line through its own stipple points, into consecutively "
+         "numbered, coloured layers starting from `layer`.")
+@click.option(
     "-l", "--layer", type=vpype_cli.LayerType(accept_new=True), default=None,
-    help="Target layer or 'new'.")
+    help="Target layer or 'new'. With --cmyk, the first (cyan) layer.")
 @size_options("Sets the number of points for this pen.")
 @vpype_cli.global_processor
 def tsp_img(document, **kwargs):
@@ -308,7 +316,7 @@ squiggle_img.help_group = "Plugins"
 @click.option(
     "-p", "--pitch", default=None, type=vpype_cli.LengthType(),
     help="Distance between the rings (in pixels of the resized image). Default: 5, "
-         "or 4 pen widths with --pen.")
+         "or 4 pen widths with --pen (8 per ink with --cmyk).")
 @click.option(
     "-a", "--amplitude", default=0.9, type=vpype_cli.FloatType(),
     help="Squiggle half-width in black areas, as a fraction of half the pitch "
@@ -336,8 +344,12 @@ squiggle_img.help_group = "Plugins"
     "-c", "--connect", is_flag=True,
     help="Join the rings into one line with short radial steps (not with --cover).")
 @click.option(
+    "--cmyk", is_flag=True,
+    help="Split the image into CMYK inks, each drawn as its own rings, a quarter pitch out from the previous ink's, into consecutively "
+         "numbered, coloured layers starting from `layer`.")
+@click.option(
     "-l", "--layer", type=vpype_cli.LayerType(accept_new=True), default=None,
-    help="Target layer or 'new'.")
+    help="Target layer or 'new'. With --cmyk, the first (cyan) layer.")
 @size_options("Sets the ring spacing to 4 pen widths.")
 @vpype_cli.global_processor
 def circles_img(document, **kwargs):
@@ -465,8 +477,12 @@ halftone_img.help_group = "Plugins"
     "--max_size", default=800, type=vpype_cli.LengthType(),
     help="The input image will be rescaled to have sides at most max_size px")
 @click.option(
+    "--cmyk", is_flag=True,
+    help="Split the image into CMYK inks, each drawn as its own curve, shifted by half a cell from the others, into consecutively "
+         "numbered, coloured layers starting from `layer`.")
+@click.option(
     "-l", "--layer", type=vpype_cli.LayerType(accept_new=True), default=None,
-    help="Target layer or 'new'.")
+    help="Target layer or 'new'. With --cmyk, the first (cyan) layer.")
 @size_options("Sets the black-area spacing to 1.5 pen widths.")
 @vpype_cli.global_processor
 def hilbert_img(document, **kwargs):

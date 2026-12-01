@@ -15,6 +15,8 @@
 * `halftone_img` - newspaper-style halftone: dots on a grid, sized by the image darkness, optionally in CMYK, see [Circle halftone](#circle-halftone).
 * `hilbert_img` - one continuous line along a Hilbert curve that folds more finely where the image is dark, see [Hilbert curve halftone](#hilbert-curve-halftone).
 
+All commands except `waves_img` can draw in colour with `--cmyk`, one layer per ink, and all of them take the final size and pen width (see [Final size and pen width](#final-size-and-pen-width)).
+
 <img src="examples/coffee_spiral.png" width="300" /> <img src="examples/coffee_tsp.png" width="300" />
 <img src="examples/coffee_squiggle.png" width="300" /> <img src="examples/coffee_squiggle_cmyk.jpg" width="300" />
 <img src="examples/coffee_circles.png" width="300" /> <img src="examples/coffee_waves.png" width="300" />
@@ -300,6 +302,9 @@ $ vpype spiral_img -p 3 photo.jpg write out.svg
 # fill the whole rectangle instead of a circle (cut into several lines at the border)
 $ vpype spiral_img --cover photo.jpg write out.svg
 
+# colour: one spiral per CMYK ink, each a quarter turn from the last, so they interleave
+$ vpype spiral_img --cmyk --width 19cm --pen 0.3mm photo.jpg write --layer-label "Pen%d" out.svg
+
 # lighter mid-tones, a bolder squiggle in the darks
 $ vpype spiral_img -g 1.5 -a 1 photo.jpg write out.svg
 
@@ -320,7 +325,7 @@ Usage: vpype spiral_img [OPTIONS] FILENAME
 Options:
   -p, --pitch LENGTH       Distance between the turns of the spiral (in pixels
                            of the resized image). Default: 5, or 4 pen widths
-                           with --pen.
+                           with --pen (8 per ink with --cmyk).
   -a, --amplitude NUMBER   Squiggle half-width in black areas, as a fraction
                            of half the pitch (1: touching the neighbouring
                            turns).  [default: 0.9]
@@ -333,7 +338,12 @@ Options:
   -c, --cover              Extend the spiral to the image corners, cut at the
                            image border (several lines), instead of a single
                            line inside the inscribed circle.
-  -l, --layer LID          Target layer or 'new'.
+  --cmyk                   Split the image into CMYK inks, each drawn as its
+                           own spiral, a quarter turn from the previous one,
+                           into consecutively numbered, coloured layers
+                           starting from `layer`.
+  -l, --layer LID          Target layer or 'new'. With --cmyk, the first
+                           (cyan) layer.
   --width LENGTH           Final width of the drawing (e.g. 20cm). Default:
                            the input image's width in pixels (1 px = 1/96 in).
   --pen LENGTH             Pen width at the final size (e.g. 0.3mm). Sets the
@@ -348,6 +358,7 @@ Tips:
 * On paper, the distance between turns is about `circle diameter * pitch / shorter side of the resized image`: for `coffee.jpg` (resized to 800x533) drawn as an 18 cm circle that is 18 cm * 5 / 533 = 1.7 mm. Keep it at least 2-3 pen widths so that the squiggles in dark areas don't merge into a blot.
 * A shorter `--wavelength` gives more contrast (more ink in dark areas) but more points; at the default `pitch / 2` a black area gets about 3.7 times as much line as a white one.
 * `--gamma` above 1 keeps mid-tones lighter; below 1 makes them darker.
+* With `--cmyk`, the four inks' spirals interleave, so together they draw four times as many turns. With `--pen`, each ink's turns are therefore 8 pen widths apart (4 without `--cmyk`), so that the combined turns are 2 pen widths apart; at 4 per ink they would close the paper off. `circles_img --cmyk` does the same.
 * By default the result is one continuous line inside the inscribed circle; `--cover` fills the whole rectangle but cuts the spiral into several lines at the image border.
 * The line has many points in light areas, where it is nearly straight; `linesimplify` reduces them without visible change (for `coffee.jpg` on A4: from 140k to 36k segments).
 * Transparent pixels (e.g. in an RGBA png) get no squiggle, as if they were white.
@@ -377,6 +388,9 @@ $ vpype tsp_img -n 30000 photo.jpg write out.svg
 # reproducible: the same seed gives the same line
 $ vpype tsp_img -s 42 photo.jpg write out.svg
 
+# colour: one line per CMYK ink, each through its own stipple points
+$ vpype tsp_img --cmyk photo.jpg write --layer-label "Pen%d" out.svg
+
 # ready to plot: 19 cm wide (A4 minus 1 cm margins) for a 0.3 mm pen, centred on A4
 $ vpype tsp_img --width 19cm --pen 0.3mm photo.jpg layout a4 write out.svg
 ```
@@ -404,7 +418,12 @@ Options:
   --max_size LENGTH        The input image will be rescaled to have sides at
                            most max_size px  [default: 800]
   -s, --seed NUMBER        PRNG seed (overriding vpype seed)
-  -l, --layer LID          Target layer or 'new'.
+  --cmyk                   Split the image into CMYK inks, each drawn as its
+                           own line through its own stipple points, into
+                           consecutively numbered, coloured layers starting
+                           from `layer`.
+  -l, --layer LID          Target layer or 'new'. With --cmyk, the first
+                           (cyan) layer.
   --width LENGTH           Final width of the drawing (e.g. 20cm). Default:
                            the input image's width in pixels (1 px = 1/96 in).
   --pen LENGTH             Pen width at the final size (e.g. 0.3mm). Sets the
@@ -520,6 +539,9 @@ $ vpype circles_img photo.jpg write out.svg
 # finer rings
 $ vpype circles_img -p 3 photo.jpg write out.svg
 
+# colour: one set of rings per CMYK ink, each a quarter pitch further out
+$ vpype circles_img --cmyk --width 19cm --pen 0.3mm photo.jpg write --layer-label "Pen%d" out.svg
+
 # ready to plot: 19 cm wide (A4 minus 1 cm margins) for a 0.3 mm pen, centred on A4, drop the redundant points
 $ vpype circles_img --width 19cm --pen 0.3mm photo.jpg layout a4 linesimplify write out.svg
 ```
@@ -536,7 +558,7 @@ Usage: vpype circles_img [OPTIONS] FILENAME
 Options:
   -p, --pitch LENGTH       Distance between the rings (in pixels of the
                            resized image). Default: 5, or 4 pen widths with
-                           --pen.
+                           --pen (8 per ink with --cmyk).
   -a, --amplitude NUMBER   Squiggle half-width in black areas, as a fraction
                            of half the pitch (1: touching the neighbouring
                            rings).  [default: 0.9]
@@ -555,7 +577,12 @@ Options:
                            rings that fit inside the image.
   -c, --connect            Join the rings into one line with short radial
                            steps (not with --cover).
-  -l, --layer LID          Target layer or 'new'.
+  --cmyk                   Split the image into CMYK inks, each drawn as its
+                           own rings, a quarter pitch out from the previous
+                           ink's, into consecutively numbered, coloured layers
+                           starting from `layer`.
+  -l, --layer LID          Target layer or 'new'. With --cmyk, the first
+                           (cyan) layer.
   --width LENGTH           Final width of the drawing (e.g. 20cm). Default:
                            the input image's width in pixels (1 px = 1/96 in).
   --pen LENGTH             Pen width at the final size (e.g. 0.3mm). Sets the
@@ -740,6 +767,9 @@ $ vpype hilbert_img -p 3 photo.jpg write out.svg
 # finer in the highlights: limit the largest cells
 $ vpype hilbert_img -m 12 photo.jpg write out.svg
 
+# colour: one curve per CMYK ink, the grids shifted by half a cell so the curves stay apart
+$ vpype hilbert_img --cmyk photo.jpg write --layer-label "Pen%d" out.svg
+
 # ready to plot: 19 cm wide (A4 minus 1 cm margins) for a 0.3 mm pen, centred on A4
 $ vpype hilbert_img --width 19cm --pen 0.3mm photo.jpg layout a4 write out.svg
 ```
@@ -763,7 +793,12 @@ Options:
                          tones, <1 darkens them.  [default: 1.0]
   --max_size LENGTH      The input image will be rescaled to have sides at
                          most max_size px  [default: 800]
-  -l, --layer LID        Target layer or 'new'.
+  --cmyk                 Split the image into CMYK inks, each drawn as its own
+                         curve, shifted by half a cell from the others, into
+                         consecutively numbered, coloured layers starting from
+                         `layer`.
+  -l, --layer LID        Target layer or 'new'. With --cmyk, the first (cyan)
+                         layer.
   --width LENGTH         Final width of the drawing (e.g. 20cm). Default: the
                          input image's width in pixels (1 px = 1/96 in).
   --pen LENGTH           Pen width at the final size (e.g. 0.3mm). Sets the

@@ -9,7 +9,7 @@ import math
 
 import numpy as np
 
-from .imaging import SourceImage, sample_bilinear
+from .imaging import CMYK_COLORS, SourceImage, sample_bilinear
 
 
 def _split_closed(pts, inside):
@@ -26,7 +26,7 @@ def _split_closed(pts, inside):
 
 def concentric_circles(darkness, pitch=5.0, amplitude=0.9, wavelength=None,
                        center=(0.5, 0.5), cover=False, connect=False,
-                       samples_per_wave=8):
+                       samples_per_wave=8, ring_offset=0.0):
     """Concentric squiggle rings over a darkness map (H, W) with values in [0, 1].
 
     pitch: distance between the rings (px).
@@ -37,6 +37,8 @@ def concentric_circles(darkness, pitch=5.0, amplitude=0.9, wavelength=None,
     cover: rings out to the farthest image corner, cut into arcs at the image
         border, instead of only the whole rings that fit inside the image.
     connect: join the rings into one line with short radial steps (not with cover).
+    ring_offset: move every ring outwards by this fraction of pitch (used to interleave
+        the --cmyk inks).
 
     Returns a list of (N, 2) arrays of (x, y) points.
     """
@@ -59,8 +61,8 @@ def concentric_circles(darkness, pitch=5.0, amplitude=0.9, wavelength=None,
         r_max = min(cx, W - 1 - cx, cy, H - 1 - cy) - max_offset
 
     rings = []
-    for k in range(1, int(math.floor(r_max / pitch)) + 1):
-        r = k * pitch
+    for k in range(1, int(math.floor(r_max / pitch - ring_offset)) + 1):
+        r = (k + ring_offset) * pitch  # exactly k * pitch when not offset
         n_waves = max(1, int(round(2 * math.pi * r / wavelength)))
         n = n_waves * samples_per_wave
         phi = 2 * math.pi * np.arange(n + 1) / n  # closed: last point = first
@@ -86,7 +88,7 @@ def concentric_circles(darkness, pitch=5.0, amplitude=0.9, wavelength=None,
 
 
 def circles_img(document, filename, pitch, amplitude, wavelength, center, gamma,
-                max_size, cover, connect, layer, width=None, pen=None):
+                max_size, cover, connect, layer, width=None, pen=None, cmyk=False):
     """ The body of the `circles_img` command (defined in cli.py) """
     import click
     import vpype_cli
@@ -94,9 +96,14 @@ def circles_img(document, filename, pitch, amplitude, wavelength, center, gamma,
     if cover and connect:
         raise click.UsageError("--connect cannot be combined with --cover")
     src = SourceImage(filename, max_size, width=width, pen=pen)
-    pitch = src.spacing(pitch, 4, 5.0)
-    paths = concentric_circles(src.darkness(pitch, gamma), pitch=pitch, amplitude=amplitude,
-                               wavelength=wavelength, center=center, cover=cover,
-                               connect=connect)
-    src.add_paths(document, paths, vpype_cli.single_to_layer_id(layer, document))
+    # with --cmyk the four inks' tracks interleave: 8 pen widths per ink keeps
+    # the combined tracks 2 pen widths apart (4 per ink closes the paper off)
+    pitch = src.spacing(pitch, 8 if cmyk else 4, 5.0)
+    target = vpype_cli.single_to_layer_id(layer, document)
+    for i, channel in enumerate(src.channels(cmyk)):
+        # each ink's rings a quarter pitch further out, so the four interleave
+        paths = concentric_circles(src.darkness(pitch, gamma, channel=channel), pitch=pitch,
+                                   amplitude=amplitude, wavelength=wavelength, center=center,
+                                   cover=cover, connect=connect, ring_offset=i / 4)
+        src.add_paths(document, paths, target + i, color=CMYK_COLORS[i] if cmyk else None)
     return src.finish(document)
