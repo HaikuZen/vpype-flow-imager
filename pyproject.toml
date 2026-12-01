@@ -30,6 +30,8 @@ classifiers = [
 # numba compiles the flow_img tracer and the tsp_img 2-opt; used automatically when installed
 fast = ["numba"]
 all = ["hnswlib>=0.5.0", "numba"]
+# imager_gui needs vpype's viewer (PySide6), as `vpype show` does
+gui = ["vpype[all]>=1.10,<2.0"]
 # opensimplex is only the reference the vectorised noise is tested against
 test = ["pytest", "opensimplex>=0.4,<0.5"]
 
@@ -47,6 +49,7 @@ waves_img = "vpype_flow_imager.cli:waves_img"
 halftone_img = "vpype_flow_imager.cli:halftone_img"
 hilbert_img = "vpype_flow_imager.cli:hilbert_img"
 pen_preview = "vpype_flow_imager.cli:pen_preview"
+imager_gui = "vpype_flow_imager.cli:imager_gui"
 
 [tool.setuptools]
 packages = ["vpype_flow_imager"]

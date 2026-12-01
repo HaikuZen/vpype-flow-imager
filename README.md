@@ -17,6 +17,8 @@
 
 All commands except `waves_img` can draw in colour with `--cmyk`, one layer per ink, and all of them take the final size and pen width (see [Final size and pen width](#final-size-and-pen-width)).
 
+To try the commands and their parameters interactively, `imager_gui` opens a window with a parameter form next to vpype's viewer (see [Interactive window](#interactive-window)).
+
 <img src="examples/coffee_spiral.png" width="300" /> <img src="examples/coffee_tsp.png" width="300" />
 <img src="examples/coffee_squiggle.png" width="300" /> <img src="examples/coffee_squiggle_cmyk.jpg" width="300" />
 <img src="examples/coffee_circles.png" width="300" /> <img src="examples/coffee_waves.png" width="300" />
@@ -30,6 +32,8 @@ The installation commands below use the `[all]` extra, which adds two optional p
 * `hnswlib` - only needed for the optional `--hnsw_searcher`. It needs a C++ compiler to install (see below).
 
 Use `[fast]` instead of `[all]` to get only `numba`, or leave the extra out for a minimal installation. The result of `flow_img` is the same either way, only the speed differs.
+
+The interactive window (`imager_gui`) needs vpype's viewer, as `vpype show` does: add the `[gui]` extra (`vpype-flow-imager[all,gui]`), which installs `vpype[all]`.
 
 For an existing *vpype* installation using pipx, use the following command:
 
@@ -157,6 +161,43 @@ information). Here is an example:
 
 ```bash
 $ vpype flow_img input.jpg write output.svg
+```
+
+## Interactive window
+
+`imager_gui` opens a window to pick a drawing command and tune its parameters, next to vpype's viewer (the same as `vpype show`). The drawing is redrawn a moment after each change.
+
+```bash
+$ vpype imager_gui photo.jpg write out.svg
+$ vpype imager_gui -c halftone_img photo.jpg layout a4 show
+```
+
+<img src="examples/imager_gui.png" width="600" />
+
+* The form lists every option of the selected command, with its help as a tooltip. Empty fields use the command's default. Values are what you would type on the command line, so lengths take units (`20cm`, `0.3mm`), and wrong values show vpype's own error message.
+* The box under the form shows the equivalent command line, e.g. `spiral_img --pitch 8 photo.jpg`; it is also printed when you press OK, to repeat the drawing from a script.
+* **OK** adds the drawing to the pipeline, as if that command had been typed in place of `imager_gui`, so the commands after it (`layout`, `pen_preview`, `write`, ...) work on it. **Cancel** leaves the pipeline as it was.
+* `flow_img` and `tsp_img` start with `--seed 1`, so that changing a parameter does not also reshuffle the whole drawing; change or clear the seed for other variations.
+* Slow commands (`flow_img --cmyk`, `tsp_img` with many points) take a few seconds per redraw; the status line shows when a drawing is in progress and how long it took.
+* It needs vpype's viewer: install the `[gui]` extra, or `pip install 'vpype[all]'`.
+
+```
+Usage: vpype imager_gui [OPTIONS] FILENAME
+
+  Choose a drawing command and tune its parameters in a window.
+
+  Shows the selected command's options next to vpype's viewer and redraws as
+  they change. OK adds the drawing to the pipeline, as if the command had been
+  typed instead (its command line is printed); Cancel leaves the pipeline
+  unchanged. Needs vpype's viewer: pip install 'vpype[all]'.
+
+Options:
+  -c, --command [flow_img|spiral_img|tsp_img|squiggle_img|circles_img|waves_img|halftone_img|hilbert_img]
+                                  The drawing command selected when the window
+                                  opens.  [default: flow_img]
+  -l, --layer LID                 Target layer or 'new'. With several layers
+                                  (--cmyk), the first one.
+  --help                          Show this message and exit.
 ```
 
 ## Final size and pen width
@@ -829,7 +870,7 @@ $ uv pip install -e '.[all,test]'
 Then either activate it (`source .venv/bin/activate`, or `.venv\Scripts\activate` on Windows) or prefix commands with `uv run`, e.g. `uv run pytest tests` or `uv run vpype flow_img examples/coffee.jpg show`.
 If `hnswlib` fails to build (it needs a C++ compiler), install `'.[fast,test]'` instead; it is only needed for `--hnsw_searcher`.
 
-The `flow_img`, `spiral_img`, `tsp_img`, `squiggle_img`, `circles_img`, `waves_img`, `halftone_img`, `hilbert_img` and `pen_preview` commands are defined in `vpype_flow_imager/cli.py`, which vpype imports on every command; it only imports click and vpype, and loads the drawing code (`vpype_flow_imager.py` with numba, OpenCV, ...; `spiral.py`; `tsp.py`; `squiggle.py`; `circles.py`; `waves.py`; `halftone.py`; `hilbert.py`; `preview.py`) only when a command runs. Those seven commands share `imaging.py`: image loading, resizing, the darkness map, the CMYK split and adding the paths to the document (`SourceImage`). Keep heavy imports out of it. After changing the plugin entry points in `pyproject.toml`, reinstall (`pip install -e .`) so that vpype finds them. The tests also run on GitHub Actions for every push and pull request (`.github/workflows/tests.yml`).
+The `flow_img`, `spiral_img`, `tsp_img`, `squiggle_img`, `circles_img`, `waves_img`, `halftone_img`, `hilbert_img`, `pen_preview` and `imager_gui` commands are defined in `vpype_flow_imager/cli.py`, which vpype imports on every command; it only imports click and vpype, and loads the drawing code (`vpype_flow_imager.py` with numba, OpenCV, ...; `spiral.py`; `tsp.py`; `squiggle.py`; `circles.py`; `waves.py`; `halftone.py`; `hilbert.py`; `preview.py`; `gui.py` and `gui_window.py`, the latter with PySide6) only when a command runs. Those seven commands share `imaging.py`: image loading, resizing, the darkness map, the CMYK split and adding the paths to the document (`SourceImage`). Keep heavy imports out of it. After changing the plugin entry points in `pyproject.toml`, reinstall (`pip install -e .`) so that vpype finds them. The tests also run on GitHub Actions for every push and pull request (`.github/workflows/tests.yml`).
 
 Run the tests:
 ```bash
