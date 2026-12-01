@@ -27,7 +27,7 @@ from .kdtree import KDTSearcher
 from .noise import noise2_grid
 from .searchers import GridSearcher, BruteForceSearcher  # noqa: F401
 from . import jit
-from .imaging import split_cmyk  # noqa: F401  (also re-exported)
+from .imaging import CMYK_COLORS, split_cmyk, style_layer  # noqa: F401 (split_cmyk re-exported)
 import concurrent.futures
 import multiprocessing
 import functools
@@ -113,6 +113,8 @@ def flow_img(document, layer, filename, flow_image, noise_coeff, n_fields,
                 lc.append(path[:, 0] + path[:, 1] * 1.j)
 
             document.add(lc, target_layer + layer_i)
+            style_layer(document, target_layer + layer_i, pen=pen,
+                        color=CMYK_COLORS[layer_i] if cmyk else None)
             f = 1.0 if out_factor is None else out_factor
             document.extend_page_size((float(W) * f, float(H) * f))
     document.add_to_sources(filename)

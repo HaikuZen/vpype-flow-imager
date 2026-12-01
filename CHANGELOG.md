@@ -10,6 +10,14 @@
   (`--pitch`, `--fill_pitch`, `--points`, `--min_sep` / `--max_sep`). An explicit spacing
   still wins, with a warning if lines would be closer than about two pen widths.
   Without these options, every command's output is unchanged.
+- `pen_preview` command: renders the drawing to an image with each layer's real pen
+  width and colour (overlapping inks multiply), and with `-v` reports each layer's
+  ink coverage, to judge how dark a plot will be. Thin pens are supersampled, and
+  OpenCV's anti-aliased line widths are compensated, so coverage is accurate within a
+  few percent.
+- The drawing commands record `--pen` as the layers' pen width (`vp_pen_width`), and
+  `--cmyk` colours the layers cyan, magenta, yellow and black (`vp_color`); `write`
+  uses these for the SVG's stroke widths and colours.
 
 ### Fixed
 

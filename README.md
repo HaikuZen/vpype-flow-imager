@@ -183,6 +183,36 @@ Make `--width` the size you will actually plot, and don't resize the drawing aft
 
 The example images in this README are drawn with hairlines, so a real pen plot is darker, especially in the mid-tones, because the pen adds its own width around every line and dot. `--gamma` above 1 lightens the mid-tones to compensate (try 1.3 to 1.6).
 
+### Preview with real pens
+
+`pen_preview` renders the drawing to an image with each layer's real pen width and colour, to see how dark the plot will be before plotting:
+
+```bash
+$ vpype halftone_img --cmyk --width 20cm --pen 0.3mm photo.jpg pen_preview preview.png write out.svg
+```
+
+* With `--pen`, the drawing commands record the pen width on their layers (vpype's `vp_pen_width` property), and with `--cmyk` they colour the layers cyan, magenta, yellow and black (`vp_color`). `pen_preview` uses these; layers without a pen width use its own `--pen` (default 0.3 mm), and layers without a colour are black. vpype's `penwidth`, `color` and `pens` commands set the same properties, and `write` uses them for the SVG's stroke widths and colours.
+* Overlapping inks multiply, like ink on paper: cyan over magenta gives blue.
+* With `-v`, it reports how much of the page each layer's ink covers. As a rough check, compare that with the image's mean darkness (for `coffee.jpg`, 54%).
+* It draws at a higher resolution and averages down, so that thin pens are rendered at their true width (within a few percent); `--dpi` sets the image resolution.
+* It passes the drawing on unchanged, so it can go anywhere in a pipeline, e.g. just before `write`.
+
+```
+Usage: vpype pen_preview [OPTIONS] OUTPUT
+
+  Render the drawing to an image with real pen widths.
+
+  Each layer is drawn with its pen width and colour, and overlapping inks mix
+  like on paper, to judge how dark the plot will be. Writes OUTPUT (e.g.
+  preview.png) and passes the drawing on unchanged.
+
+Options:
+  --pen LENGTH  Pen width for layers that have none (the drawing commands'
+                --pen, or vpype's penwidth, set one). Default: 0.3mm.
+  --dpi NUMBER  Resolution of the image.  [default: 200]
+  --help        Show this message and exit.
+```
+
 ## Speed
 
 Version 1.1 is much faster than 1.0, and 1.2 faster again with `numba`. Times for `examples/coffee.jpg` at the default `--max_size 800`:
@@ -764,7 +794,7 @@ $ uv pip install -e '.[all,test]'
 Then either activate it (`source .venv/bin/activate`, or `.venv\Scripts\activate` on Windows) or prefix commands with `uv run`, e.g. `uv run pytest tests` or `uv run vpype flow_img examples/coffee.jpg show`.
 If `hnswlib` fails to build (it needs a C++ compiler), install `'.[fast,test]'` instead; it is only needed for `--hnsw_searcher`.
 
-The `flow_img`, `spiral_img`, `tsp_img`, `squiggle_img`, `circles_img`, `waves_img`, `halftone_img` and `hilbert_img` commands are defined in `vpype_flow_imager/cli.py`, which vpype imports on every command; it only imports click and vpype, and loads the drawing code (`vpype_flow_imager.py` with numba, OpenCV, ...; `spiral.py`; `tsp.py`; `squiggle.py`; `circles.py`; `waves.py`; `halftone.py`; `hilbert.py`) only when a command runs. Those seven commands share `imaging.py`: image loading, resizing, the darkness map, the CMYK split and adding the paths to the document (`SourceImage`). Keep heavy imports out of it. After changing the plugin entry points in `pyproject.toml`, reinstall (`pip install -e .`) so that vpype finds them. The tests also run on GitHub Actions for every push and pull request (`.github/workflows/tests.yml`).
+The `flow_img`, `spiral_img`, `tsp_img`, `squiggle_img`, `circles_img`, `waves_img`, `halftone_img`, `hilbert_img` and `pen_preview` commands are defined in `vpype_flow_imager/cli.py`, which vpype imports on every command; it only imports click and vpype, and loads the drawing code (`vpype_flow_imager.py` with numba, OpenCV, ...; `spiral.py`; `tsp.py`; `squiggle.py`; `circles.py`; `waves.py`; `halftone.py`; `hilbert.py`; `preview.py`) only when a command runs. Those seven commands share `imaging.py`: image loading, resizing, the darkness map, the CMYK split and adding the paths to the document (`SourceImage`). Keep heavy imports out of it. After changing the plugin entry points in `pyproject.toml`, reinstall (`pip install -e .`) so that vpype finds them. The tests also run on GitHub Actions for every push and pull request (`.github/workflows/tests.yml`).
 
 Run the tests:
 ```bash

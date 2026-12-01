@@ -14,6 +14,23 @@ logger = logging.getLogger(__name__)
 
 # Classic halftone screen angles (degrees) for C, M, Y, K
 CMYK_ANGLES = (15.0, 75.0, 0.0, 45.0)
+# Layer colours for the C, M, Y, K inks
+CMYK_COLORS = ("cyan", "magenta", "yellow", "black")
+
+
+def style_layer(document, layer_id, pen=None, color=None):
+    """Record the pen width and colour of a layer as vpype layer properties
+    (vp_pen_width, vp_color): `write` uses them for the SVG strokes and
+    `pen_preview` to render with real pens. None leaves a property as it is."""
+    import vpype as vp
+
+    lc = document.layers.get(layer_id)
+    if lc is None:
+        return
+    if pen is not None:
+        lc.set_property(vp.METADATA_FIELD_PEN_WIDTH, float(pen))
+    if color is not None:
+        lc.set_property(vp.METADATA_FIELD_COLOR, vp.Color(color))
 
 
 def to_gray(img):
@@ -166,8 +183,9 @@ class SourceImage:
             small = 255 - small
         return darkness_map(small, pitch, gamma=gamma, alpha=self.alpha)
 
-    def add_paths(self, document, paths, layer_id):
-        """Add (N, 2) paths in resized-image coordinates to a document layer."""
+    def add_paths(self, document, paths, layer_id, color=None):
+        """Add (N, 2) paths in resized-image coordinates to a document layer, and
+        record the pen (if given) and `color` on the layer."""
         import vpype as vp
 
         lc = vp.LineCollection()
@@ -177,6 +195,7 @@ class SourceImage:
             path = self.scale * path
             lc.append(path[:, 0] + path[:, 1] * 1.j)
         document.add(lc, layer_id)
+        style_layer(document, layer_id, pen=self.pen, color=color)
 
     def finish(self, document):
         """Set the page size and record the source; returns the document."""

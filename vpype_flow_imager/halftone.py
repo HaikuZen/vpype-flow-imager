@@ -10,7 +10,7 @@ import math
 
 import numpy as np
 
-from .imaging import CMYK_ANGLES, SourceImage, sample_bilinear
+from .imaging import CMYK_ANGLES, CMYK_COLORS, SourceImage, sample_bilinear
 from .spiral import _arc_length, _theta_at_arc_length
 
 # below this fraction of the largest dot radius, no dot is drawn
@@ -125,5 +125,6 @@ def halftone_img(document, filename, pitch, style, fill_pitch, angle, grid, gamm
     for i, (channel, ang) in enumerate(zip(channels, angles)):
         dots = circle_halftone(src.darkness(pitch, gamma, channel=channel), pitch=pitch,
                                style=style, fill_pitch=fill_pitch, angle=ang, grid=grid)
-        src.add_paths(document, dots, target + i)
+        src.add_paths(document, dots, target + i,
+                      color=CMYK_COLORS[i] if cmyk else None)
     return src.finish(document)

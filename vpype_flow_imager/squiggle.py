@@ -9,7 +9,7 @@ import math
 
 import numpy as np
 
-from .imaging import CMYK_ANGLES, SourceImage, sample_bilinear
+from .imaging import CMYK_ANGLES, CMYK_COLORS, SourceImage, sample_bilinear
 
 
 def _clip_interval(p0, u, W, H):
@@ -96,5 +96,6 @@ def squiggle_img(document, filename, pitch, amplitude, wavelength, angle, gamma,
         paths = squiggle_lines(src.darkness(pitch, gamma, channel=channel), pitch=pitch,
                                amplitude=amplitude, wavelength=wavelength, angle=ang,
                                connect=connect)
-        src.add_paths(document, paths, target + i)
+        src.add_paths(document, paths, target + i,
+                      color=CMYK_COLORS[i] if cmyk else None)
     return src.finish(document)

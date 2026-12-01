@@ -481,3 +481,28 @@ def hilbert_img(document, **kwargs):
 
 
 hilbert_img.help_group = "Plugins"
+
+
+@click.command("pen_preview", context_settings={'show_default': True})
+@click.argument("output", type=click.Path(dir_okay=False))
+@click.option(
+    "--pen", type=vpype_cli.LengthType(), default=None,
+    help="Pen width for layers that have none (the drawing commands' --pen, or "
+         "vpype's penwidth, set one). Default: 0.3mm.")
+@click.option(
+    "--dpi", type=vpype_cli.IntegerType(), default=200,
+    help="Resolution of the image.")
+@vpype_cli.global_processor
+def pen_preview(document, **kwargs):
+    """
+    Render the drawing to an image with real pen widths.
+
+    Each layer is drawn with its pen width and colour, and overlapping inks mix
+    like on paper, to judge how dark the plot will be. Writes OUTPUT (e.g.
+    preview.png) and passes the drawing on unchanged.
+    """
+    from .preview import pen_preview as run
+    return run(document, **kwargs)
+
+
+pen_preview.help_group = "Plugins"
