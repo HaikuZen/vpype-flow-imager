@@ -215,7 +215,7 @@ Every command takes two options for the plot you are making:
 | `tsp_img` | as many points as put them 2 pen widths apart in black areas (`--points`) |
 | `halftone_img` | dot cells 8 pen widths wide (`--pitch`), dots filled with turns 1 pen width apart (`--fill_pitch`) |
 | `hilbert_img` | line spacing in black areas of 1.5 pen widths (`--pitch`) |
-| `contour_img` | lines shorter than 8 pen widths dropped (`--min_length`); the line spacing follows the image |
+| `contour_img` | lines at least 1.5 pen widths apart where a sharp edge crowds them (`--min_sep`), lines shorter than 8 pen widths dropped (`--min_length`); elsewhere the line spacing follows the image |
 
 An explicit spacing option still wins; if it would put lines closer than about two pen widths, the command warns that the plot will be much darker than the preview.
 
@@ -861,6 +861,8 @@ Tips:
 
 `contour_img` draws the lines of a topographic map, reading the image as a height map where dark is high. The darkness is cut at `--levels` evenly spaced levels, and each cut is traced with marching squares; the lines pass between pixels where the darkness crosses the level exactly, so they are smooth rather than stepped. Dark and bright spots give closed loops, and the lines that reach the image border end there.
 
+At a sharp edge every level falls on nearly the same spot, which would plot as a solid band of ink. As a map leaves out contours on a cliff, the levels are drawn from the lightest, and the parts of a line closer than `--min_sep` to a lighter level's line are left out: an edge plots as a few distinct lines.
+
 ```bash
 $ vpype contour_img -n 12 -b 4 examples/coffee.jpg write coffee_contour.svg show
 ```
@@ -898,6 +900,11 @@ Options:
   -m, --min_length LENGTH  Drop lines shorter than this (in pixels of the
                            resized image). Default: 10, or 8 pen widths with
                            --pen.
+  -s, --min_sep LENGTH     Leave out the parts of lines closer than this to a
+                           lighter level's line (in pixels of the resized
+                           image), so that sharp edges do not plot as a solid
+                           band; 0 keeps every line. Default: 1.5, or 1.5 pen
+                           widths with --pen.
   -g, --gamma NUMBER       Darkness is raised to this power: >1 moves the
                            levels towards the dark tones, <1 towards the light
                            ones.  [default: 1.0]
@@ -910,16 +917,17 @@ Options:
                            (cyan) layer.
   --width LENGTH           Final width of the drawing (e.g. 20cm). Default:
                            the input image's width in pixels (1 px = 1/96 in).
-  --pen LENGTH             Pen width at the final size (e.g. 0.3mm). Sets the
-                           shortest line kept to 8 pen widths. An explicit
-                           spacing option still wins (with a warning if it
-                           would make lines merge).
+  --pen LENGTH             Pen width at the final size (e.g. 0.3mm). Sets
+                           --min_sep to 1.5 pen widths and --min_length to 8.
+                           An explicit spacing option still wins (with a
+                           warning if it would make lines merge).
   --help                   Show this message and exit.
 ```
 
 Tips:
 * `--blur` decides how much of the image texture becomes lines. The default (2) keeps fine detail, and with it the grain of wood, skin or paper; 4 to 8 leaves the main shapes, as in the example above.
-* Like a real map, the lines are close together where the brightness changes quickly (edges) and far apart in smooth gradients, so the amount of ink does not follow the tone: the drawing shows shapes and gradients rather than shading.
+* Like a real map, the lines are close together where the brightness changes quickly and far apart in smooth gradients, so the amount of ink does not follow the tone: the drawing shows shapes and gradients rather than shading.
+* Give `--pen` (or set `--min_sep` to about 1.5 pen widths in resized-image pixels) so that edges don't merge into blots; `-s 0` keeps every line. Check the result with `pen_preview` before plotting.
 * `--min_length` drops the small loops that noise leaves around single specks; raise it for a cleaner drawing.
 * `--gamma` moves the levels: above 1 they crowd into the dark tones, below 1 into the light ones.
 

@@ -3,6 +3,7 @@ import numpy as np
 import pytest
 
 from vpype_flow_imager import contour as ct
+from vpype_flow_imager.imaging import sample_bilinear
 
 
 def _disc(n=41, r=12.0):
@@ -75,10 +76,70 @@ def test_cli(tmp_path):
     cv2.circle(img, (60, 40), 20, 0, -1)
     path = tmp_path / "disc.png"
     cv2.imwrite(str(path), img)
-    doc = vpype_cli.execute(f"contour_img -n 3 --max_size 120 '{path}'")
+    doc = vpype_cli.execute(f"contour_img -n 3 -s 0 --max_size 120 '{path}'")
     assert len(doc.layers[1]) == 3  # one ring per level around the disc
+    # the disc's edge is sharp: by default, the rings too close together are dropped
+    thinned = vpype_cli.execute(f"contour_img -n 3 --max_size 120 '{path}'")
+    assert 1 <= len(thinned.layers[1]) < 3
     xmin, ymin, xmax, ymax = doc.bounds()
     assert xmin > 30 and xmax < 90 and ymin > 10 and ymax < 70
-    for bad in ("-n 0", "-b -1"):
+    for bad in ("-n 0", "-b -1", "-s -1"):
         with pytest.raises(Exception):
             vpype_cli.execute(f"contour_img {bad} '{path}'")
+
+
+def _edge_and_ramp():
+    """A sharp edge on the left half, a gentle ramp on the right."""
+    f = np.zeros((40, 120))
+    f[:, 15:60] = 1.0
+    f[:, 60:] = np.linspace(1, 0, 60)
+    return f
+
+
+def test_min_sep_thins_out_lines_at_edges_only():
+    f = _edge_and_ramp()
+    all_lines = ct.contours(f, levels=8, min_length=0)
+    kept = ct.contours(f, levels=8, min_length=0, min_sep=3)
+    x_of = lambda lines: sorted(ln[:, 0].mean() for ln in lines)  # noqa: E731
+    # the 8 lines of the sharp edge at x 14..15 collapse to one; the ramp's lines,
+    # 60 / 9 px apart, all stay
+    assert sum(x < 20 for x in x_of(all_lines)) == 8
+    assert sum(x < 20 for x in x_of(kept)) == 1
+    assert [x for x in x_of(kept) if x > 50] == [x for x in x_of(all_lines) if x > 50]
+
+
+def test_kept_lines_respect_min_sep():
+    from scipy.spatial import cKDTree
+
+    rng = np.random.default_rng(3)
+    f = np.clip(rng.uniform(0, 1, (12, 16)).repeat(5, 0).repeat(5, 1), 0, 1)
+    lines = ct.contours(f, levels=10, min_length=0, min_sep=2.0)
+    # each line's level, read off the darkness under it (exact at the vertices)
+    level = [round(float(np.median(sample_bilinear(f, ln[:, 0], ln[:, 1]))) * 11)
+             for ln in lines]
+    assert len(set(level)) > 3
+    for i, ln in enumerate(lines):
+        others = [ct.densify(o, 0.05) for j, o in enumerate(lines) if level[j] != level[i]]
+        d, _ = cKDTree(np.concatenate(others)).query(ln)
+        # vertices only: a segment between two kept vertices may cut a corner
+        # (min_sep is checked against lighter lines densified to min_sep / 4)
+        assert d.min() > 2.0 - 0.5
+
+
+def test_cut_loop_keeps_the_piece_across_its_start_joined():
+    t = np.linspace(0, 2 * np.pi, 13)
+    loop = np.stack((np.cos(t), np.sin(t)), axis=1)
+    loop[-1] = loop[0]
+    keep = np.ones(13, bool)
+    keep[5:8] = False
+    (run,) = ct._kept_runs(loop, keep)
+    assert len(run) == 13 - 3 - 1  # the repeated start point once
+    assert np.allclose(run[0], loop[8]) and np.allclose(run[-1], loop[4])
+
+
+def test_densify():
+    path = np.array([[0.0, 0], [10, 0], [10, 1]])
+    d = ct.densify(path, 2.0)
+    assert np.allclose(d[[0, -1]], path[[0, -1]])
+    assert np.hypot(*np.diff(d, axis=0).T).max() <= 2.0
+    assert len(d) == 5 + 1 + 1

@@ -32,7 +32,10 @@
 - `contour_img` command: topographic-map contour lines of equal brightness. The
   darkness is cut at `--levels` evenly spaced levels and traced with marching squares,
   interpolated between pixels; `--blur` sets how much image texture becomes lines and
-  `--min_length` drops small loops (8 pen widths with `--pen`). Supports `--cmyk`.
+  `--min_length` drops small loops (8 pen widths with `--pen`). At sharp edges, where
+  all levels crowd together, the parts of lines closer than `--min_sep` (1.5 pen
+  widths with `--pen`) to a lighter level's line are left out, so edges don't plot as
+  solid ink. Supports `--cmyk`.
 
 ### Fixed
 

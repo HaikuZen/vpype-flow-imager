@@ -4,7 +4,10 @@ The image darkness is treated as a height map and cut at evenly spaced levels;
 each cut is traced with marching squares, with the crossing points interpolated
 between pixels, so the lines are smooth rather than following the pixel grid. The
 segments of each level are then joined into polylines: closed loops around dark or
-bright spots, and open lines that end at the image border.
+bright spots, and open lines that end at the image border. Where the brightness changes
+suddenly, all levels fall on nearly the same spot; the parts of lines closer than
+--min_sep to a lighter level's line are left out, so the edge plots as a few lines
+rather than a solid band.
 """
 import numpy as np
 
@@ -124,22 +127,62 @@ def path_length(path):
     return float(np.hypot(*np.diff(path, axis=0).T).sum())
 
 
-def contours(darkness, levels=8, min_length=10.0):
+def densify(path, step):
+    """The polyline `path` with points added so that none are more than `step`
+    apart."""
+    seg = np.diff(path, axis=0)
+    n = np.maximum(np.ceil(np.hypot(*seg.T) / step).astype(np.intp), 1)
+    idx = np.repeat(np.arange(len(seg)), n)
+    k = np.arange(len(idx)) - np.repeat(np.cumsum(n) - n, n)
+    pts = path[idx] + seg[idx] * (k / n[idx])[:, None]
+    return np.concatenate((pts, path[-1:]))
+
+
+def _kept_runs(path, keep):
+    """The pieces of `path` made of consecutive kept points. A closed path cut
+    somewhere keeps its piece across the start joined."""
+    if keep.all():
+        return [path]
+    edges = np.flatnonzero(np.diff(np.concatenate(([0], keep.view(np.int8), [0]))))
+    runs = [path[a:b] for a, b in zip(edges[::2], edges[1::2])]
+    closed = len(path) > 2 and np.array_equal(path[0], path[-1])
+    if closed and keep[0] and keep[-1] and len(runs) > 1:
+        runs[0] = np.concatenate((runs.pop()[:-1], runs[0]))
+    return runs
+
+
+def contours(darkness, levels=8, min_length=10.0, min_sep=0.0):
     """Contour lines of a darkness map (H, W) in [0, 1] at `levels` evenly spaced
-    darkness levels (k / (levels + 1), k = 1 .. levels), dropping lines shorter
-    than `min_length` (px). Returns a list of (N, 2) arrays, lightest level first."""
+    darkness levels (k / (levels + 1), k = 1 .. levels), dropping lines (and
+    pieces of lines) shorter than `min_length` (px).
+
+    min_sep: the levels are drawn from the lightest; the parts of a line closer
+    than this (px) to a line of a lighter level are left out, as a map leaves out
+    contours on a cliff, so that steep edges do not plot as a solid band.
+
+    Returns a list of (N, 2) arrays, lightest level first."""
+    from scipy.spatial import cKDTree
+
     if levels < 1:
         raise ValueError("levels must be at least 1")
-    paths = []
+    kept = []
+    tree = None  # densified points of the kept lines
     for k in range(1, levels + 1):
-        for path in contour_lines(darkness, k / (levels + 1)):
-            if path_length(path) >= min_length:
-                paths.append(path)
-    return paths
+        new = [p for p in contour_lines(darkness, k / (levels + 1))
+               if path_length(p) >= min_length]
+        if tree is not None and new:
+            d, _ = tree.query(np.concatenate(new), distance_upper_bound=min_sep)
+            keep = np.split(d >= min_sep, np.cumsum([len(p) for p in new])[:-1])
+            new = [run for p, m in zip(new, keep) for run in _kept_runs(p, m)
+                   if len(run) >= 2 and path_length(run) >= min_length]
+        kept += new
+        if min_sep > 0 and new:
+            tree = cKDTree(np.concatenate([densify(p, min_sep / 4) for p in kept]))
+    return kept
 
 
-def contour_img(document, filename, levels, blur, min_length, gamma, max_size, layer,
-                width=None, pen=None, cmyk=False):
+def contour_img(document, filename, levels, blur, min_length, min_sep, gamma, max_size,
+                layer, width=None, pen=None, cmyk=False):
     """ The body of the `contour_img` command (defined in cli.py) """
     import click
     import vpype_cli
@@ -151,10 +194,15 @@ def contour_img(document, filename, levels, blur, min_length, gamma, max_size, l
     src = SourceImage(filename, max_size, width=width, pen=pen)
     # specks shorter than a few pen widths would plot as blobs
     min_length = src.spacing(min_length, 8, 10.0, name="min_length", warn_below=0)
+    if min_sep is not None and min_sep < 0:
+        raise click.BadParameter("--min_sep must not be negative")
+    # lines closer than about a pen width merge
+    min_sep = src.spacing(min_sep, 1.5, 1.5, name="min_sep", warn_below=1.0)
     target = vpype_cli.single_to_layer_id(layer, document)
     for i, channel in enumerate(src.channels(cmyk)):
         # darkness_map blurs with sigma = pitch / 2
         darkness = src.darkness(2.0 * blur, gamma, channel=channel)
-        paths = contours(darkness, levels=levels, min_length=min_length)
+        paths = contours(darkness, levels=levels, min_length=min_length,
+                         min_sep=min_sep)
         src.add_paths(document, paths, target + i, color=CMYK_COLORS[i] if cmyk else None)
     return src.finish(document)

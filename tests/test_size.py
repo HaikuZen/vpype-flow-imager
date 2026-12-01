@@ -51,7 +51,7 @@ def test_width_sets_the_output_size(command, ramp):
     assert sized.bounds() == pytest.approx(tuple(f * b for b in plain.bounds()), rel=1e-6)
 
 
-# contour_img's line spacing follows the image; --pen only sets --min_length
+# contour_img's line spacing follows the image; --pen only thins out lines at edges
 @pytest.mark.parametrize("command", [c for c in COMMANDS if c != "contour_img"])
 def test_pen_changes_the_spacing(command, ramp):
     seed = "-s 1 " if command in ("flow_img", "tsp_img") else ""

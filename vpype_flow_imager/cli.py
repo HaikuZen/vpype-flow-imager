@@ -514,6 +514,11 @@ hilbert_img.help_group = "Plugins"
     help="Drop lines shorter than this (in pixels of the resized image). Default: "
          "10, or 8 pen widths with --pen.")
 @click.option(
+    "-s", "--min_sep", default=None, type=vpype_cli.LengthType(),
+    help="Leave out the parts of lines closer than this to a lighter level's line "
+         "(in pixels of the resized image), so that sharp edges do not plot as a "
+         "solid band; 0 keeps every line. Default: 1.5, or 1.5 pen widths with --pen.")
+@click.option(
     "-g", "--gamma", default=1.0, type=vpype_cli.FloatType(),
     help="Darkness is raised to this power: >1 moves the levels towards the dark "
          "tones, <1 towards the light ones.")
@@ -527,7 +532,7 @@ hilbert_img.help_group = "Plugins"
 @click.option(
     "-l", "--layer", type=vpype_cli.LayerType(accept_new=True), default=None,
     help="Target layer or 'new'. With --cmyk, the first (cyan) layer.")
-@size_options("Sets the shortest line kept to 8 pen widths.")
+@size_options("Sets --min_sep to 1.5 pen widths and --min_length to 8.")
 @vpype_cli.global_processor
 def contour_img(document, **kwargs):
     """
