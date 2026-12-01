@@ -522,3 +522,30 @@ def pen_preview(document, **kwargs):
 
 
 pen_preview.help_group = "Plugins"
+
+
+@click.command("imager_gui", context_settings={'show_default': True})
+@click.argument("filename", type=vpype_cli.PathType(exists=True))
+@click.option(
+    "-c", "--command", "command", default="flow_img",
+    type=click.Choice(["flow_img", "spiral_img", "tsp_img", "squiggle_img", "circles_img",
+                       "waves_img", "halftone_img", "hilbert_img"]),
+    help="The drawing command selected when the window opens.")
+@click.option(
+    "-l", "--layer", type=vpype_cli.LayerType(accept_new=True), default=None,
+    help="Target layer or 'new'. With several layers (--cmyk), the first one.")
+@vpype_cli.global_processor
+def imager_gui(document, **kwargs):
+    """
+    Choose a drawing command and tune its parameters in a window.
+
+    Shows the selected command's options next to vpype's viewer and redraws as
+    they change. OK adds the drawing to the pipeline, as if the command had been
+    typed instead (its command line is printed); Cancel leaves the pipeline
+    unchanged. Needs vpype's viewer: pip install 'vpype[all]'.
+    """
+    from .gui import imager_gui as run
+    return run(document, **kwargs)
+
+
+imager_gui.help_group = "Plugins"

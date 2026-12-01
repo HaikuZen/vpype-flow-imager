@@ -24,6 +24,12 @@
   `--cmyk` colours the layers cyan, magenta, yellow and black (`vp_color`); `write`
   uses these for the SVG's stroke widths and colours.
 
+- `imager_gui` command: a window with a parameter form for any drawing command next to
+  vpype's viewer, redrawing as parameters change. The forms are built from the
+  commands' own options, and each redraw runs the equivalent command line, which is
+  shown and printed on OK. OK hands the drawing to the rest of the pipeline; Cancel
+  leaves it unchanged. Needs vpype's viewer: new `[gui]` extra (`vpype[all]`).
+
 ### Fixed
 
 - `flow_img` reports an unreadable image file instead of failing with a traceback.
