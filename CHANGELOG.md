@@ -1,5 +1,33 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `--width` and `--pen` for every command. `--width` sets the final width of the
+  drawing (default: the input image's size in pixels); `--pen` gives the pen width at
+  that size, and the spacing options then default to a number of pen widths
+  (`--pitch`, `--fill_pitch`, `--points`, `--min_sep` / `--max_sep`). An explicit spacing
+  still wins, with a warning if lines would be closer than about two pen widths.
+  Without these options, every command's output is unchanged.
+- `pen_preview` command: renders the drawing to an image with each layer's real pen
+  width and colour (overlapping inks multiply), and with `-v` reports each layer's
+  ink coverage, to judge how dark a plot will be. Thin pens are supersampled, and
+  OpenCV's anti-aliased line widths are compensated, so coverage is accurate within a
+  few percent.
+- `--cmyk` for `spiral_img`, `circles_img`, `hilbert_img` and `tsp_img`: one coloured
+  layer per ink. The inks' spirals are a quarter turn apart and their rings a quarter
+  pitch apart, so the tracks interleave; the Hilbert grids are shifted by half a cell;
+  each TSP ink gets its own stipple points (seeds `seed`, `seed + 1`, ...). With
+  `--pen`, the interleaved spiral and ring tracks default to 8 pen widths per ink.
+- The drawing commands record `--pen` as the layers' pen width (`vp_pen_width`), and
+  `--cmyk` colours the layers cyan, magenta, yellow and black (`vp_color`); `write`
+  uses these for the SVG's stroke widths and colours.
+
+### Fixed
+
+- `flow_img` reports an unreadable image file instead of failing with a traceback.
+
 ## 1.2.0
 
 Seven new commands (`spiral_img`, `tsp_img`, `squiggle_img`, `circles_img`,

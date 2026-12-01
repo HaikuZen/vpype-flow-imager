@@ -27,7 +27,7 @@ from .kdtree import KDTSearcher
 from .noise import noise2_grid
 from .searchers import GridSearcher, BruteForceSearcher  # noqa: F401
 from . import jit
-from .imaging import split_cmyk  # noqa: F401  (also re-exported)
+from .imaging import CMYK_COLORS, split_cmyk, style_layer  # noqa: F401 (split_cmyk re-exported)
 import concurrent.futures
 import multiprocessing
 import functools
@@ -52,7 +52,7 @@ def flow_img(document, layer, filename, flow_image, noise_coeff, n_fields,
              field_type, transparent_val, transparent_mask,
              edge_field_multiplier, dark_field_multiplier,
              kdtree_searcher, hnsw_searcher, no_jit, jobs,
-             cmyk, rotate):
+             cmyk, rotate, width=None, pen=None):
     """ The body of the `flow_img` command (defined in cli.py) """
     if kdtree_searcher and hnsw_searcher:
         raise click.UsageError("--kdtree_searcher and --hnsw_searcher are mutually exclusive")
@@ -68,7 +68,12 @@ def flow_img(document, layer, filename, flow_image, noise_coeff, n_fields,
         searcher_class = GridSearcher
     target_layer = vpype_cli.single_to_layer_id(layer, document)
     img = cv2.imread(filename, cv2.IMREAD_UNCHANGED)
+    if img is None:
+        raise click.BadParameter(f"cannot read image {filename}")
     logger.debug(f"original img.shape: {img.shape}")
+    H, W = img.shape[:2]
+    min_sep, max_sep, out_factor = resolve_size(H, W, max_size, min_sep, max_sep, width,
+                                                pen)
     with tmp_np_seed(seed):
         if cmyk:
             img_layers = split_cmyk(img.copy())
@@ -103,12 +108,44 @@ def flow_img(document, layer, filename, flow_image, noise_coeff, n_fields,
         for layer_i, numpy_paths in enumerate(layers_paths):
             lc = vp.LineCollection()
             for path in numpy_paths:
+                if out_factor is not None:
+                    path = out_factor * path
                 lc.append(path[:, 0] + path[:, 1] * 1.j)
 
             document.add(lc, target_layer + layer_i)
-            document.extend_page_size((float(img.shape[1]), float(img.shape[0])))
+            style_layer(document, target_layer + layer_i, pen=pen,
+                        color=CMYK_COLORS[layer_i] if cmyk else None)
+            f = 1.0 if out_factor is None else out_factor
+            document.extend_page_size((float(W) * f, float(H) * f))
     document.add_to_sources(filename)
     return document
+
+
+def resolve_size(H, W, max_size, min_sep, max_sep, width, pen):
+    """(min_sep, max_sep, out_factor) for flow_img's --width and --pen.
+
+    out_factor scales the input image's coordinates to `width` (None: no scaling).
+    Without explicit separations, --pen sets min_sep to 1.5 pen widths at the final
+    size and max_sep to 12.5 times that (the ratio of the defaults 0.8 and 10)."""
+    out_factor = None if width is None else float(width) / W
+    if pen is not None:
+        small_h = resize_to_max(np.zeros((H, W), np.uint8), max_size).shape[0]
+        # output units per pixel of the resized image the separations refer to
+        unit = H / float(small_h) * (1.0 if out_factor is None else out_factor)
+        pen_px = pen / unit
+        if min_sep is None:
+            min_sep = 1.5 * pen_px
+        elif min_sep < pen_px:
+            logger.warning(f"--min_sep {min_sep:g} is {min_sep / pen_px:.2g} pen widths: "
+                           f"lines this close merge, so the plot will be much darker "
+                           f"than the preview")
+        if max_sep is None:
+            max_sep = 12.5 * min_sep
+    if min_sep is None:
+        min_sep = 0.8
+    if max_sep is None:
+        max_sep = 10
+    return min_sep, max_sep, out_factor
 
 
 # Backwards compatibility: the command object used to be defined in this module

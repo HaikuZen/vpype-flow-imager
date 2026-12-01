@@ -5,11 +5,32 @@ pipeline) needs around its drawing: load the image, resize it to `--max_size`,
 compute a darkness map, and add the resulting paths to the vpype document in the
 input image's coordinates.
 """
+import logging
+
 import cv2
 import numpy as np
 
+logger = logging.getLogger(__name__)
+
 # Classic halftone screen angles (degrees) for C, M, Y, K
 CMYK_ANGLES = (15.0, 75.0, 0.0, 45.0)
+# Layer colours for the C, M, Y, K inks
+CMYK_COLORS = ("cyan", "magenta", "yellow", "black")
+
+
+def style_layer(document, layer_id, pen=None, color=None):
+    """Record the pen width and colour of a layer as vpype layer properties
+    (vp_pen_width, vp_color): `write` uses them for the SVG strokes and
+    `pen_preview` to render with real pens. None leaves a property as it is."""
+    import vpype as vp
+
+    lc = document.layers.get(layer_id)
+    if lc is None:
+        return
+    if pen is not None:
+        lc.set_property(vp.METADATA_FIELD_PEN_WIDTH, float(pen))
+    if color is not None:
+        lc.set_property(vp.METADATA_FIELD_COLOR, vp.Color(color))
 
 
 def to_gray(img):
@@ -91,20 +112,57 @@ def split_cmyk(img):
 
 
 class SourceImage:
-    """An input image, prepared for drawing at `max_size`."""
+    """An input image, prepared for drawing at `max_size`.
 
-    def __init__(self, filename, max_size):
+    The drawing is computed in the coordinates of the image resized to max_size and
+    output at the input image's size in pixels (vpype units: 1 px = 1/96 in), or at
+    `width` when given. `pen`, the pen width at that output size, lets the commands
+    default their spacing to a number of pen widths (see `spacing`).
+    """
+
+    def __init__(self, filename, max_size, width=None, pen=None):
         import click
 
         self.filename = filename
         self.img = cv2.imread(filename, cv2.IMREAD_UNCHANGED)
         if self.img is None:
             raise click.BadParameter(f"cannot read image {filename}")
+        if width is not None and width <= 0:
+            raise click.BadParameter("--width must be positive")
+        if pen is not None and pen <= 0:
+            raise click.BadParameter("--pen must be positive")
         self.max_size = max_size
+        self.pen = pen
         self.gray, alpha = to_gray(self.img)
         self.alpha = resize_to_max(alpha, max_size) if alpha is not None else None
-        # from the resized image's coordinates back to the input image's
-        self.scale = self.gray.shape[0] / float(resize_to_max(self.gray, max_size).shape[0])
+        small_h, small_w = resize_to_max(self.gray, max_size).shape[:2]
+        H, W = self.gray.shape[:2]
+        if width is None:
+            # from the resized image's coordinates back to the input image's
+            self.scale = H / float(small_h)
+            self.out_size = (float(W), float(H))
+        else:
+            self.scale = width / float(small_w)
+            self.out_size = (float(width), float(width) * H / W)
+
+    def pen_px(self):
+        """The pen width in resized-image pixels (None without a pen)."""
+        return None if self.pen is None else self.pen / self.scale
+
+    def spacing(self, value, pen_widths, default, name="pitch", warn_below=2.0):
+        """A spacing option in resized-image pixels: `value` when given, else
+        `pen_widths` pen widths when a pen is given, else `default`. Warns when a
+        given value puts lines closer than `warn_below` pen widths."""
+        pen_px = self.pen_px()
+        if value is not None:
+            if pen_px is not None and warn_below and value < warn_below * pen_px:
+                logger.warning(
+                    f"--{name} {value:g} is {value / pen_px:.2g} pen widths: lines this "
+                    f"close merge, so the plot will be much darker than the preview")
+            return value
+        if pen_px is not None:
+            return pen_widths * pen_px
+        return default
 
     def channels(self, cmyk=False):
         """The full-size intensity images to draw: the gray image, or the C, M, Y
@@ -125,8 +183,9 @@ class SourceImage:
             small = 255 - small
         return darkness_map(small, pitch, gamma=gamma, alpha=self.alpha)
 
-    def add_paths(self, document, paths, layer_id):
-        """Add (N, 2) paths in resized-image coordinates to a document layer."""
+    def add_paths(self, document, paths, layer_id, color=None):
+        """Add (N, 2) paths in resized-image coordinates to a document layer, and
+        record the pen (if given) and `color` on the layer."""
         import vpype as vp
 
         lc = vp.LineCollection()
@@ -136,9 +195,10 @@ class SourceImage:
             path = self.scale * path
             lc.append(path[:, 0] + path[:, 1] * 1.j)
         document.add(lc, layer_id)
+        style_layer(document, layer_id, pen=self.pen, color=color)
 
     def finish(self, document):
         """Set the page size and record the source; returns the document."""
-        document.extend_page_size((float(self.img.shape[1]), float(self.img.shape[0])))
+        document.extend_page_size(self.out_size)
         document.add_to_sources(self.filename)
         return document

@@ -18,7 +18,7 @@ import sys
 
 import numpy as np
 
-from .imaging import SourceImage
+from .imaging import CMYK_COLORS, SourceImage
 
 
 class _MeanDarkness:
@@ -43,13 +43,15 @@ class _MeanDarkness:
         return float(total) / area
 
 
-def adaptive_hilbert(darkness, pitch=1.5, max_cell=None):
+def adaptive_hilbert(darkness, pitch=1.5, max_cell=None, offset=(0.0, 0.0)):
     """Centres of the adaptive Hilbert cells, in curve order, as an (N, 2) array:
     one continuous line over the whole image.
 
     pitch: the cell size (px) where the darkness is 1 (on average: cells are
         powers of 2 apart, see the module docstring).
     max_cell: the largest cell size (px), default 16 * pitch.
+    offset: (dx, dy) shift of the cell grid, which still covers the whole image
+        (used to keep the --cmyk inks' curves off each other).
     """
     if pitch <= 0:
         raise ValueError("pitch must be positive")
@@ -57,7 +59,8 @@ def adaptive_hilbert(darkness, pitch=1.5, max_cell=None):
         max_cell = 16 * pitch
     H, W = darkness.shape
     # the image area, pixel edges included
-    x_lo, y_lo, w, h = -0.5, -0.5, float(W), float(H)
+    dx, dy = float(offset[0]), float(offset[1])
+    x_lo, y_lo, w, h = -0.5 - dx, -0.5 - dy, float(W) + dx, float(H) + dy
     landscape = w >= h
     n_tiles = max(1, int(round(w / h if landscape else h / w)))
     tw, th = (w / n_tiles, h) if landscape else (w, h / n_tiles)
@@ -115,22 +118,31 @@ def adaptive_hilbert(darkness, pitch=1.5, max_cell=None):
     return np.array(out, dtype=np.float64).reshape(-1, 2)
 
 
-def hilbert_halftone(darkness, pitch=1.5, max_cell=None):
+def hilbert_halftone(darkness, pitch=1.5, max_cell=None, offset=(0.0, 0.0)):
     """The Hilbert halftone of a darkness map (H, W) in [0, 1]: a list with one
     (N, 2) path."""
     H, W = darkness.shape
-    pts = adaptive_hilbert(darkness, pitch=pitch, max_cell=max_cell)
+    pts = adaptive_hilbert(darkness, pitch=pitch, max_cell=max_cell, offset=offset)
     pts[:, 0] = np.clip(pts[:, 0], 0, W - 1)
     pts[:, 1] = np.clip(pts[:, 1], 0, H - 1)
     return [pts] if len(pts) >= 2 else []
 
 
-def hilbert_img(document, filename, pitch, max_cell, gamma, max_size, layer):
+def hilbert_img(document, filename, pitch, max_cell, gamma, max_size, layer, width=None,
+                pen=None, cmyk=False):
     """ The body of the `hilbert_img` command (defined in cli.py) """
     import vpype_cli
 
-    src = SourceImage(filename, max_size)
-    # a light blur only: the cells average the darkness themselves
-    paths = hilbert_halftone(src.darkness(1.0, gamma), pitch=pitch, max_cell=max_cell)
-    src.add_paths(document, paths, vpype_cli.single_to_layer_id(layer, document))
+    src = SourceImage(filename, max_size, width=width, pen=pen)
+    # pitch is the spacing in black areas, where touching lines are the aim
+    pitch = src.spacing(pitch, 1.5, 1.5, warn_below=1.0)
+    target = vpype_cli.single_to_layer_id(layer, document)
+    for i, channel in enumerate(src.channels(cmyk)):
+        # each ink's grid shifted by half a fine cell (right, down, both), so the
+        # four curves stay off each other
+        offset = (pitch / 2 * (i % 2), pitch / 2 * (i // 2))
+        # a light blur only: the cells average the darkness themselves
+        paths = hilbert_halftone(src.darkness(1.0, gamma, channel=channel), pitch=pitch,
+                                 max_cell=max_cell, offset=offset)
+        src.add_paths(document, paths, target + i, color=CMYK_COLORS[i] if cmyk else None)
     return src.finish(document)

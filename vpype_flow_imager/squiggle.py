@@ -9,7 +9,7 @@ import math
 
 import numpy as np
 
-from .imaging import CMYK_ANGLES, SourceImage, sample_bilinear
+from .imaging import CMYK_ANGLES, CMYK_COLORS, SourceImage, sample_bilinear
 
 
 def _clip_interval(p0, u, W, H):
@@ -83,11 +83,12 @@ def squiggle_lines(darkness, pitch=5.0, amplitude=0.9, wavelength=None, angle=0.
 
 
 def squiggle_img(document, filename, pitch, amplitude, wavelength, angle, gamma,
-                 max_size, connect, cmyk, layer):
+                 max_size, connect, cmyk, layer, width=None, pen=None):
     """ The body of the `squiggle_img` command (defined in cli.py) """
     import vpype_cli
 
-    src = SourceImage(filename, max_size)
+    src = SourceImage(filename, max_size, width=width, pen=pen)
+    pitch = src.spacing(pitch, 4, 5.0)
     channels = src.channels(cmyk)
     angles = [angle + a for a in CMYK_ANGLES] if cmyk else [angle]
     target = vpype_cli.single_to_layer_id(layer, document)
@@ -95,5 +96,6 @@ def squiggle_img(document, filename, pitch, amplitude, wavelength, angle, gamma,
         paths = squiggle_lines(src.darkness(pitch, gamma, channel=channel), pitch=pitch,
                                amplitude=amplitude, wavelength=wavelength, angle=ang,
                                connect=connect)
-        src.add_paths(document, paths, target + i)
+        src.add_paths(document, paths, target + i,
+                      color=CMYK_COLORS[i] if cmyk else None)
     return src.finish(document)

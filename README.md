@@ -15,6 +15,8 @@
 * `halftone_img` - newspaper-style halftone: dots on a grid, sized by the image darkness, optionally in CMYK, see [Circle halftone](#circle-halftone).
 * `hilbert_img` - one continuous line along a Hilbert curve that folds more finely where the image is dark, see [Hilbert curve halftone](#hilbert-curve-halftone).
 
+All commands except `waves_img` can draw in colour with `--cmyk`, one layer per ink, and all of them take the final size and pen width (see [Final size and pen width](#final-size-and-pen-width)).
+
 <img src="examples/coffee_spiral.png" width="300" /> <img src="examples/coffee_tsp.png" width="300" />
 <img src="examples/coffee_squiggle.png" width="300" /> <img src="examples/coffee_squiggle_cmyk.jpg" width="300" />
 <img src="examples/coffee_circles.png" width="300" /> <img src="examples/coffee_waves.png" width="300" />
@@ -64,69 +66,79 @@ Usage: vpype flow_img [OPTIONS] FILENAME
 
 Options:
   -fi, --flow_image FILE          An image to use for the flow field. X and Y
-                                  components of the flow vector are encoded
-                                  in the red and green channels, as in a
-                                  normal map. Must be the same size as the
-                                  main input image. It might work if they
-                                  have exactly the same aspect ratio.
-  -nc, --noise_coeff FLOAT        Simplex noise coordinate multiplier. The
+                                  components of the flow vector are encoded in
+                                  the red and green channels, as in a normal
+                                  map. Must be the same size as the main input
+                                  image. It might work if they have exactly
+                                  the same aspect ratio.
+  -nc, --noise_coeff NUMBER       Simplex noise coordinate multiplier. The
                                   smaller, the smoother the flow field.
                                   [default: 0.001]
-  -nf, --n_fields INTEGER         Number of rotated copies of the flow field
+  -nf, --n_fields NUMBER          Number of rotated copies of the flow field
                                   [default: 1]
-  -ms, --min_sep LENGTH           Minimum flowline separation  [default: 0.8]
-  -Ms, --max_sep LENGTH           Maximum flowline separation  [default: 10]
+  -ms, --min_sep LENGTH           Minimum flowline separation, in dark areas
+                                  (in pixels of the resized image). Default:
+                                  0.8, or 1.5 pen widths with --pen.
+  -Ms, --max_sep LENGTH           Maximum flowline separation, in light areas
+                                  (in pixels of the resized image). Default:
+                                  10, or 12.5 * the minimum separation with
+                                  --pen.
   -ml, --min_length LENGTH        Minimum flowline length  [default: 0]
   -Ml, --max_length LENGTH        Maximum flowline length  [default: 40]
   --max_size LENGTH               The input image will be rescaled to have
                                   sides at most max_size px  [default: 800]
-  -ef, --search_ef INTEGER        HNSWlib search ef (higher -> more accurate,
+  -ef, --search_ef NUMBER         HNSWlib search ef (higher -> more accurate,
                                   but slower). Only used with --hnsw_searcher
                                   [default: 50]
-  -s, --seed INTEGER              PRNG seed (overriding vpype seed)
-  -fs, --flow_seed INTEGER        Flow field PRNG seed (overriding the main
+  -s, --seed NUMBER               PRNG seed (overriding vpype seed)
+  -fs, --flow_seed NUMBER         Flow field PRNG seed (overriding the main
                                   `--seed`)
-  -tf, --test_frequency FLOAT     Number of separation tests per current
+  -tf, --test_frequency NUMBER    Number of separation tests per current
                                   flowline separation  [default: 2]
-  -f, --field_type [noise|curl_noise]
-                                  flow field type [default: noise]
+  -f, --field_type CHOICE         flow field type [default: noise]
   --transparent_val INTEGER RANGE
                                   Value to replace transparent pixels
                                   [default: 127; 0<=x<=255]
   -tm, --transparent_mask         Remove lines from transparent parts of the
-                                  source image.  [default: False]
-  -efm, --edge_field_multiplier FLOAT
+                                  source image.
+  -efm, --edge_field_multiplier NUMBER
                                   flow along image edges
-  -dfm, --dark_field_multiplier FLOAT
+  -dfm, --dark_field_multiplier NUMBER
                                   flow swirling around dark image areas
   -kdt, --kdtree_searcher         Use the pure-Python kd-tree nearest neighbor
                                   search (exact, but much slower than the
-                                  default grid searcher)  [default: False]
+                                  default grid searcher)
   -hnsw, --hnsw_searcher          Use approximate nearest neighbor search with
                                   hnswlib (the default before version 1.1; use
                                   it to reproduce drawings made with older
-                                  versions)  [default: False]
+                                  versions)
   --no_jit                        Do not use the numba-compiled tracer even if
                                   numba is installed (the result is the same,
-                                  just slower)  [default: False]
+                                  just slower)
   -j, --jobs NUMBER               Number of layers (with --cmyk) to draw in
                                   parallel processes; 0 for one per layer, at
                                   most the number of CPU cores. Starting a
-                                  process takes longer than drawing a layer, so
-                                  this is usually slower than the default; it
-                                  may help on machines with many cores. The
+                                  process takes longer than drawing a layer,
+                                  so this is usually slower than the default;
+                                  it may help on machines with many cores. The
                                   result is the same for any value.  [default:
                                   1]
   --cmyk                          Split image to CMYK and process each channel
                                   separately.  The results are in
                                   consecutively numbered layers, starting from
                                   `layer`.  See --jobs to draw the channels in
-                                  parallel.  [default: False]
+                                  parallel.
   --rotate DEGREES                rotate the flow field  [default: 0]
-  -l, --layer LAYER               Target layer or 'new'.  When CMYK enabled,
+  -l, --layer LID                 Target layer or 'new'.  When CMYK enabled,
                                   this indicates the first (cyan) layer.
-  --help                          Show this message and exit.  [default:
-                                  False]
+  --width LENGTH                  Final width of the drawing (e.g. 20cm).
+                                  Default: the input image's width in pixels
+                                  (1 px = 1/96 in).
+  --pen LENGTH                    Pen width at the final size (e.g. 0.3mm).
+                                  Sets the flowline separation in pen widths.
+                                  An explicit spacing option still wins (with
+                                  a warning if it would make lines merge).
+  --help                          Show this message and exit.
 ```
 
 
@@ -145,6 +157,62 @@ information). Here is an example:
 
 ```bash
 $ vpype flow_img input.jpg write output.svg
+```
+
+## Final size and pen width
+
+Every command takes two options for the plot you are making:
+
+* `--width` sets the final width of the drawing, e.g. `--width 20cm`. Without it, the drawing has the input image's size in pixels (1 px = 1/96 inch, so `coffee.jpg` comes out 16.6 cm wide).
+* `--pen` gives your pen's width at that size, e.g. `--pen 0.3mm`. The spacing options then default to a number of pen widths instead of pixels, so the lines don't merge into blots and leave enough paper between them:
+
+| Command | With `--pen`, by default |
+|---|---|
+| `flow_img` | flowlines at least 1.5 pen widths apart in dark areas (`--min_sep`), up to 12.5 times that in light areas (`--max_sep`) |
+| `spiral_img`, `squiggle_img`, `circles_img`, `waves_img` | turns, lines or rings 4 pen widths apart (`--pitch`) |
+| `tsp_img` | as many points as put them 2 pen widths apart in black areas (`--points`) |
+| `halftone_img` | dot cells 8 pen widths wide (`--pitch`), dots filled with turns 1 pen width apart (`--fill_pitch`) |
+| `hilbert_img` | line spacing in black areas of 1.5 pen widths (`--pitch`) |
+
+An explicit spacing option still wins; if it would put lines closer than about two pen widths, the command warns that the plot will be much darker than the preview.
+
+```bash
+# 20 cm wide for a 0.3 mm fineliner, centred on an A4 page
+$ vpype spiral_img --width 20cm --pen 0.3mm photo.jpg layout a4 write out.svg
+```
+
+Make `--width` the size you will actually plot, and don't resize the drawing afterwards: vpype's `layout -m` (`--fit-to-margins`), `scaleto` or `scale` shrink or stretch the line spacing with the drawing, and the plot comes out darker or lighter than intended. `layout` without `-m` only centres the drawing on the page. For A4 with 1 cm margins, use `--width 19cm`; for portrait images, pick a width that keeps the height on the page (19 cm wide at 2:3 is 28.5 cm tall, more than A4's 27.7 cm).
+
+The example images in this README are drawn with hairlines, so a real pen plot is darker, especially in the mid-tones, because the pen adds its own width around every line and dot. `--gamma` above 1 lightens the mid-tones to compensate (try 1.3 to 1.6).
+
+### Preview with real pens
+
+`pen_preview` renders the drawing to an image with each layer's real pen width and colour, to see how dark the plot will be before plotting:
+
+```bash
+$ vpype halftone_img --cmyk --width 20cm --pen 0.3mm photo.jpg pen_preview preview.png write out.svg
+```
+
+* With `--pen`, the drawing commands record the pen width on their layers (vpype's `vp_pen_width` property), and with `--cmyk` they colour the layers cyan, magenta, yellow and black (`vp_color`). `pen_preview` uses these; layers without a pen width use its own `--pen` (default 0.3 mm), and layers without a colour are black. vpype's `penwidth`, `color` and `pens` commands set the same properties, and `write` uses them for the SVG's stroke widths and colours.
+* Overlapping inks multiply, like ink on paper: cyan over magenta gives blue.
+* With `-v`, it reports how much of the page each layer's ink covers. As a rough check, compare that with the image's mean darkness (for `coffee.jpg`, 54%).
+* It draws at a higher resolution and averages down, so that thin pens are rendered at their true width (within a few percent); `--dpi` sets the image resolution.
+* It passes the drawing on unchanged, so it can go anywhere in a pipeline, e.g. just before `write`.
+
+```
+Usage: vpype pen_preview [OPTIONS] OUTPUT
+
+  Render the drawing to an image with real pen widths.
+
+  Each layer is drawn with its pen width and colour, and overlapping inks mix
+  like on paper, to judge how dark the plot will be. Writes OUTPUT (e.g.
+  preview.png) and passes the drawing on unchanged.
+
+Options:
+  --pen LENGTH  Pen width for layers that have none (the drawing commands'
+                --pen, or vpype's penwidth, set one). Default: 0.3mm.
+  --dpi NUMBER  Resolution of the image.  [default: 200]
+  --help        Show this message and exit.
 ```
 
 ## Speed
@@ -189,7 +257,7 @@ You can control the result line density by changing the `--min_sep` and `--max_s
 
 You can also locally override the vpype PRNG seed using the `--seed` and `--flow_seed` parameters.  The `--flow_seed` is used only in the flow field construction, so if you want to create a multi-layer svg (e.g. CMYK), you can do something like
 ```bash
-vpype flow_img -fs 42 -l 1 C.jpg flow_img -fs 42 -l 2 M.jpg flow_img -fs 42 -l 3 Y.jpg flow_img -fs 42 -l 4 K.jpg write --layer-label "Pen%d" cmyk.svg show
+vpype flow_img -fs 42 -l 1 C.jpg flow_img -fs 42 -l 2 M.jpg flow_img -fs 42 -l 3 Y.jpg flow_img -fs 42 -l 4 K.jpg write --layer-label "Pen%%d" cmyk.svg show
 ```
 By specifying the same `-fs` (`--flow_seed`) for all the layers, you will get the same flowline directions on all the layers.
 
@@ -234,11 +302,14 @@ $ vpype spiral_img -p 3 photo.jpg write out.svg
 # fill the whole rectangle instead of a circle (cut into several lines at the border)
 $ vpype spiral_img --cover photo.jpg write out.svg
 
+# colour: one spiral per CMYK ink, each a quarter turn from the last, so they interleave
+$ vpype spiral_img --cmyk --width 19cm --pen 0.3mm photo.jpg write --layer-label "Pen%%d" out.svg
+
 # lighter mid-tones, a bolder squiggle in the darks
 $ vpype spiral_img -g 1.5 -a 1 photo.jpg write out.svg
 
-# ready to plot: fit on A4 with a 1 cm margin, drop the redundant points
-$ vpype spiral_img photo.jpg layout -m 1cm a4 linesimplify write out.svg
+# ready to plot: 19 cm wide (A4 minus 1 cm margins) for a 0.3 mm pen, centred on A4, drop the redundant points
+$ vpype spiral_img --width 19cm --pen 0.3mm photo.jpg layout a4 linesimplify write out.svg
 ```
 
 Options:
@@ -253,7 +324,8 @@ Usage: vpype spiral_img [OPTIONS] FILENAME
 
 Options:
   -p, --pitch LENGTH       Distance between the turns of the spiral (in pixels
-                           of the resized image).  [default: 5]
+                           of the resized image). Default: 5, or 4 pen widths
+                           with --pen (8 per ink with --cmyk).
   -a, --amplitude NUMBER   Squiggle half-width in black areas, as a fraction
                            of half the pitch (1: touching the neighbouring
                            turns).  [default: 0.9]
@@ -266,7 +338,18 @@ Options:
   -c, --cover              Extend the spiral to the image corners, cut at the
                            image border (several lines), instead of a single
                            line inside the inscribed circle.
-  -l, --layer LID          Target layer or 'new'.
+  --cmyk                   Split the image into CMYK inks, each drawn as its
+                           own spiral, a quarter turn from the previous one,
+                           into consecutively numbered, coloured layers
+                           starting from `layer`.
+  -l, --layer LID          Target layer or 'new'. With --cmyk, the first
+                           (cyan) layer.
+  --width LENGTH           Final width of the drawing (e.g. 20cm). Default:
+                           the input image's width in pixels (1 px = 1/96 in).
+  --pen LENGTH             Pen width at the final size (e.g. 0.3mm). Sets the
+                           turn spacing to 4 pen widths. An explicit spacing
+                           option still wins (with a warning if it would make
+                           lines merge).
   --help                   Show this message and exit.
 ```
 
@@ -275,6 +358,7 @@ Tips:
 * On paper, the distance between turns is about `circle diameter * pitch / shorter side of the resized image`: for `coffee.jpg` (resized to 800x533) drawn as an 18 cm circle that is 18 cm * 5 / 533 = 1.7 mm. Keep it at least 2-3 pen widths so that the squiggles in dark areas don't merge into a blot.
 * A shorter `--wavelength` gives more contrast (more ink in dark areas) but more points; at the default `pitch / 2` a black area gets about 3.7 times as much line as a white one.
 * `--gamma` above 1 keeps mid-tones lighter; below 1 makes them darker.
+* With `--cmyk`, the four inks' spirals interleave, so together they draw four times as many turns. With `--pen`, each ink's turns are therefore 8 pen widths apart (4 without `--cmyk`), so that the combined turns are 2 pen widths apart; at 4 per ink they would close the paper off. `circles_img --cmyk` does the same.
 * By default the result is one continuous line inside the inscribed circle; `--cover` fills the whole rectangle but cuts the spiral into several lines at the image border.
 * The line has many points in light areas, where it is nearly straight; `linesimplify` reduces them without visible change (for `coffee.jpg` on A4: from 140k to 36k segments).
 * Transparent pixels (e.g. in an RGBA png) get no squiggle, as if they were white.
@@ -304,8 +388,11 @@ $ vpype tsp_img -n 30000 photo.jpg write out.svg
 # reproducible: the same seed gives the same line
 $ vpype tsp_img -s 42 photo.jpg write out.svg
 
-# ready to plot: fit on A4 with a 1 cm margin
-$ vpype tsp_img photo.jpg layout -m 1cm a4 write out.svg
+# colour: one line per CMYK ink, each through its own stipple points
+$ vpype tsp_img --cmyk photo.jpg write --layer-label "Pen%%d" out.svg
+
+# ready to plot: 19 cm wide (A4 minus 1 cm margins) for a 0.3 mm pen, centred on A4
+$ vpype tsp_img --width 19cm --pen 0.3mm photo.jpg layout a4 write out.svg
 ```
 
 Options:
@@ -321,7 +408,8 @@ Usage: vpype tsp_img [OPTIONS] FILENAME
 Options:
   -n, --points NUMBER      Number of stipple points the line passes through.
                            More points: more detail and a longer plot.
-                           [default: 15000]
+                           Default: 15000, or with --pen as many as put the
+                           points in black areas 2 pen widths apart.
   -i, --iterations NUMBER  Stippling (Lloyd) iterations: more iterations
                            spread the points more evenly, but take longer.
                            [default: 30]
@@ -330,7 +418,18 @@ Options:
   --max_size LENGTH        The input image will be rescaled to have sides at
                            most max_size px  [default: 800]
   -s, --seed NUMBER        PRNG seed (overriding vpype seed)
-  -l, --layer LID          Target layer or 'new'.
+  --cmyk                   Split the image into CMYK inks, each drawn as its
+                           own line through its own stipple points, into
+                           consecutively numbered, coloured layers starting
+                           from `layer`.
+  -l, --layer LID          Target layer or 'new'. With --cmyk, the first
+                           (cyan) layer.
+  --width LENGTH           Final width of the drawing (e.g. 20cm). Default:
+                           the input image's width in pixels (1 px = 1/96 in).
+  --pen LENGTH             Pen width at the final size (e.g. 0.3mm). Sets the
+                           number of points for this pen. An explicit spacing
+                           option still wins (with a warning if it would make
+                           lines merge).
   --help                   Show this message and exit.
 ```
 
@@ -353,7 +452,7 @@ $ vpype squiggle_img examples/coffee.jpg write coffee_squiggle.svg show
 With `--cmyk`, the image is split into cyan, magenta, yellow and black, each drawn in its own layer at its own angle (15, 75, 0 and 45 degrees, the screen angles of colour printing, which avoid moiré between the inks). Plot each layer with the matching pen:
 
 ```bash
-$ vpype squiggle_img --cmyk examples/coffee.jpg write --layer-label "Pen%d" coffee_squiggle_cmyk.svg show
+$ vpype squiggle_img --cmyk examples/coffee.jpg write --layer-label "Pen%%d" coffee_squiggle_cmyk.svg show
 ```
 
 <img src="examples/coffee_squiggle_cmyk.jpg" width="300" />
@@ -368,8 +467,8 @@ $ vpype squiggle_img -p 3 --angle 45 photo.jpg write out.svg
 # one continuous line: the lines joined back and forth
 $ vpype squiggle_img --connect photo.jpg write out.svg
 
-# ready to plot: fit on A4 with a 1 cm margin, drop the redundant points
-$ vpype squiggle_img photo.jpg layout -m 1cm a4 linesimplify write out.svg
+# ready to plot: 19 cm wide (A4 minus 1 cm margins) for a 0.3 mm pen, centred on A4, drop the redundant points
+$ vpype squiggle_img --width 19cm --pen 0.3mm photo.jpg layout a4 linesimplify write out.svg
 ```
 
 Options:
@@ -383,7 +482,8 @@ Usage: vpype squiggle_img [OPTIONS] FILENAME
 
 Options:
   -p, --pitch LENGTH       Distance between the lines (in pixels of the
-                           resized image).  [default: 5]
+                           resized image). Default: 5, or 4 pen widths with
+                           --pen.
   -a, --amplitude NUMBER   Squiggle half-width in black areas, as a fraction
                            of half the pitch (1: touching the neighbouring
                            lines).  [default: 0.9]
@@ -404,6 +504,12 @@ Options:
                            `layer`.
   -l, --layer LID          Target layer or 'new'. With --cmyk, the first
                            (cyan) layer.
+  --width LENGTH           Final width of the drawing (e.g. 20cm). Default:
+                           the input image's width in pixels (1 px = 1/96 in).
+  --pen LENGTH             Pen width at the final size (e.g. 0.3mm). Sets the
+                           line spacing to 4 pen widths. An explicit spacing
+                           option still wins (with a warning if it would make
+                           lines merge).
   --help                   Show this message and exit.
 ```
 
@@ -433,8 +539,11 @@ $ vpype circles_img photo.jpg write out.svg
 # finer rings
 $ vpype circles_img -p 3 photo.jpg write out.svg
 
-# ready to plot: fit on A4 with a 1 cm margin, drop the redundant points
-$ vpype circles_img photo.jpg layout -m 1cm a4 linesimplify write out.svg
+# colour: one set of rings per CMYK ink, each a quarter pitch further out
+$ vpype circles_img --cmyk --width 19cm --pen 0.3mm photo.jpg write --layer-label "Pen%%d" out.svg
+
+# ready to plot: 19 cm wide (A4 minus 1 cm margins) for a 0.3 mm pen, centred on A4, drop the redundant points
+$ vpype circles_img --width 19cm --pen 0.3mm photo.jpg layout a4 linesimplify write out.svg
 ```
 
 Options:
@@ -448,7 +557,8 @@ Usage: vpype circles_img [OPTIONS] FILENAME
 
 Options:
   -p, --pitch LENGTH       Distance between the rings (in pixels of the
-                           resized image).  [default: 5]
+                           resized image). Default: 5, or 4 pen widths with
+                           --pen (8 per ink with --cmyk).
   -a, --amplitude NUMBER   Squiggle half-width in black areas, as a fraction
                            of half the pitch (1: touching the neighbouring
                            rings).  [default: 0.9]
@@ -467,7 +577,18 @@ Options:
                            rings that fit inside the image.
   -c, --connect            Join the rings into one line with short radial
                            steps (not with --cover).
-  -l, --layer LID          Target layer or 'new'.
+  --cmyk                   Split the image into CMYK inks, each drawn as its
+                           own rings, a quarter pitch out from the previous
+                           ink's, into consecutively numbered, coloured layers
+                           starting from `layer`.
+  -l, --layer LID          Target layer or 'new'. With --cmyk, the first
+                           (cyan) layer.
+  --width LENGTH           Final width of the drawing (e.g. 20cm). Default:
+                           the input image's width in pixels (1 px = 1/96 in).
+  --pen LENGTH             Pen width at the final size (e.g. 0.3mm). Sets the
+                           ring spacing to 4 pen widths. An explicit spacing
+                           option still wins (with a warning if it would make
+                           lines merge).
   --help                   Show this message and exit.
 ```
 
@@ -495,8 +616,8 @@ $ vpype waves_img -p 8 -h 10 photo.jpg write out.svg
 # peaks for bright areas (e.g. a light subject on a dark background)
 $ vpype waves_img -i photo.jpg write out.svg
 
-# ready to plot: fit on A4 with a 1 cm margin, drop the redundant points
-$ vpype waves_img photo.jpg layout -m 1cm a4 linesimplify write out.svg
+# ready to plot: 19 cm wide (A4 minus 1 cm margins) for a 0.3 mm pen, centred on A4, drop the redundant points
+$ vpype waves_img --width 19cm --pen 0.3mm photo.jpg layout a4 linesimplify write out.svg
 ```
 
 Options:
@@ -511,7 +632,8 @@ Usage: vpype waves_img [OPTIONS] FILENAME
 
 Options:
   -p, --pitch LENGTH        Distance between the lines (in pixels of the
-                            resized image).  [default: 6]
+                            resized image). Default: 6, or 4 pen widths with
+                            --pen.
   -h, --height NUMBER       Largest rise of a line (in black areas), in
                             multiples of the pitch.  [default: 6.0]
   -g, --gamma NUMBER        Darkness is raised to this power: >1 lowers mid-
@@ -523,6 +645,13 @@ Options:
   --occlude / --no_occlude  Hide the parts of lines that are behind the lines
                             in front of them.  [default: occlude]
   -l, --layer LID           Target layer or 'new'.
+  --width LENGTH            Final width of the drawing (e.g. 20cm). Default:
+                            the input image's width in pixels (1 px = 1/96
+                            in).
+  --pen LENGTH              Pen width at the final size (e.g. 0.3mm). Sets the
+                            line spacing to 4 pen widths. An explicit spacing
+                            option still wins (with a warning if it would make
+                            lines merge).
   --help                    Show this message and exit.
 ```
 
@@ -546,7 +675,7 @@ $ vpype halftone_img examples/coffee.jpg write coffee_halftone.svg show
 With `--cmyk`, the image is split into cyan, magenta, yellow and black, each in its own layer on its own screen angle (15, 75, 0 and 45 degrees), as in colour printing. Plot each layer with the matching pen:
 
 ```bash
-$ vpype halftone_img --cmyk examples/coffee.jpg write --layer-label "Pen%d" coffee_halftone_cmyk.svg show
+$ vpype halftone_img --cmyk examples/coffee.jpg write --layer-label "Pen%%d" coffee_halftone_cmyk.svg show
 ```
 
 <img src="examples/coffee_halftone_cmyk.jpg" width="300" />
@@ -561,8 +690,8 @@ $ vpype halftone_img -p 12 --grid hex photo.jpg write out.svg
 # outline circles instead of filled dots
 $ vpype halftone_img --style circle photo.jpg write out.svg
 
-# ready to plot: fit on A4 with a 1 cm margin, order the dots to shorten pen travel
-$ vpype halftone_img photo.jpg layout -m 1cm a4 linesort write out.svg
+# ready to plot: 19 cm wide (A4 minus 1 cm margins) for a 0.3 mm pen, centred on A4, order the dots to shorten pen travel
+$ vpype halftone_img --width 19cm --pen 0.3mm photo.jpg layout a4 linesort write out.svg
 ```
 
 Options:
@@ -576,13 +705,15 @@ Usage: vpype halftone_img [OPTIONS] FILENAME
 
 Options:
   -p, --pitch LENGTH       Distance between dot centres (in pixels of the
-                           resized image).  [default: 8]
+                           resized image). Default: 8, or 8 pen widths with
+                           --pen.
   --style [spiral|circle]  spiral: filled dots (a small spiral), dot area ~
                            darkness. circle: outline circles, radius ~
                            darkness.  [default: spiral]
   -f, --fill_pitch LENGTH  Distance between the turns of the spiral filling a
                            dot (in pixels of the resized image); about the pen
-                           width at the final size. Default: pitch / 8.
+                           width at the final size. Default: pitch / 8, or 1
+                           pen width with --pen.
   --angle ANGLE            Screen angle (counterclockwise). With --cmyk, the
                            default keeps the standard ink angles and other
                            values rotate all four screens.  [default: 45]
@@ -597,11 +728,17 @@ Options:
                            `layer`.
   -l, --layer LID          Target layer or 'new'. With --cmyk, the first
                            (cyan) layer.
+  --width LENGTH           Final width of the drawing (e.g. 20cm). Default:
+                           the input image's width in pixels (1 px = 1/96 in).
+  --pen LENGTH             Pen width at the final size (e.g. 0.3mm). Sets the
+                           dot spacing to 8 pen widths and the fill to 1. An
+                           explicit spacing option still wins (with a warning
+                           if it would make lines merge).
   --help                   Show this message and exit.
 ```
 
 Tips:
-* Set `--fill_pitch` to about your pen width at the final size, so that the filled dots come out solid without wasting ink. For `coffee.jpg` (resized to 800x533) on A4 with a 1 cm margin, 1 px of the resized image is about 0.24 mm, so the default `pitch / 8` = 1 suits a 0.25 mm fineliner.
+* Set `--fill_pitch` to about your pen width at the final size, so that the filled dots come out solid without wasting ink. For `coffee.jpg` (resized to 800x533) on A4 with a 1 cm margin, 1 px of the resized image is about 0.24 mm, so the default `pitch / 8` = 1 suits a 0.25 mm fineliner. Simpler: give `--width` and `--pen`, which set both the dot spacing and the fill for your pen (see [Final size and pen width](#final-size-and-pen-width)).
 * Every dot is a separate line, so the pen lifts thousands of times. vpype's `linesort` orders them to shorten the travel between dots (for `coffee.jpg` on A4: less than half the pen-up distance).
 * `--style circle` draws outlines whose radius follows the darkness. The rings cover less of the paper, so this style is lighter and more graphic than the filled dots.
 * Very light cells get no dot at all (below 10% of the full dot size).
@@ -630,8 +767,11 @@ $ vpype hilbert_img -p 3 photo.jpg write out.svg
 # finer in the highlights: limit the largest cells
 $ vpype hilbert_img -m 12 photo.jpg write out.svg
 
-# ready to plot: fit on A4 with a 1 cm margin
-$ vpype hilbert_img photo.jpg layout -m 1cm a4 write out.svg
+# colour: one curve per CMYK ink, the grids shifted by half a cell so the curves stay apart
+$ vpype hilbert_img --cmyk photo.jpg write --layer-label "Pen%%d" out.svg
+
+# ready to plot: 19 cm wide (A4 minus 1 cm margins) for a 0.3 mm pen, centred on A4
+$ vpype hilbert_img --width 19cm --pen 0.3mm photo.jpg layout a4 write out.svg
 ```
 
 Options:
@@ -646,19 +786,30 @@ Usage: vpype hilbert_img [OPTIONS] FILENAME
 Options:
   -p, --pitch LENGTH     Line spacing in black areas (in pixels of the resized
                          image); lighter areas get proportionally wider
-                         spacing.  [default: 1.5]
+                         spacing. Default: 1.5, or 1.5 pen widths with --pen.
   -m, --max_cell LENGTH  Largest cell size, used in white areas (in pixels of
                          the resized image). Default: 16 * pitch.
   -g, --gamma NUMBER     Darkness is raised to this power: >1 lightens mid-
                          tones, <1 darkens them.  [default: 1.0]
   --max_size LENGTH      The input image will be rescaled to have sides at
                          most max_size px  [default: 800]
-  -l, --layer LID        Target layer or 'new'.
+  --cmyk                 Split the image into CMYK inks, each drawn as its own
+                         curve, shifted by half a cell from the others, into
+                         consecutively numbered, coloured layers starting from
+                         `layer`.
+  -l, --layer LID        Target layer or 'new'. With --cmyk, the first (cyan)
+                         layer.
+  --width LENGTH         Final width of the drawing (e.g. 20cm). Default: the
+                         input image's width in pixels (1 px = 1/96 in).
+  --pen LENGTH           Pen width at the final size (e.g. 0.3mm). Sets the
+                         black-area spacing to 1.5 pen widths. An explicit
+                         spacing option still wins (with a warning if it would
+                         make lines merge).
   --help                 Show this message and exit.
 ```
 
 Tips:
-* `--pitch` is the line spacing in black areas. For `coffee.jpg` on A4 with a 1 cm margin, the default 1.5 px is about 0.36 mm, so use a fine pen (0.1-0.2 mm) or a larger `--pitch`.
+* `--pitch` is the line spacing in black areas. For `coffee.jpg` on A4 with a 1 cm margin, the default 1.5 px is about 0.36 mm, so use a fine pen (0.1-0.2 mm) or a larger `--pitch`, or give `--width` and `--pen` to set the spacing for your pen (see [Final size and pen width](#final-size-and-pen-width)).
 * `--max_cell` sets how open the white areas are; smaller values keep more of the curve's maze structure visible in the highlights.
 * Non-square images are covered by slightly stretched curves (at most 1.5:1 for any aspect ratio), so the folds can be a little wider than tall or the other way round.
 * The line is made of short right-angled steps; `linesimplify` reduces it only a little (for `coffee.jpg` on A4: from 75k to 68k segments).
@@ -678,7 +829,7 @@ $ uv pip install -e '.[all,test]'
 Then either activate it (`source .venv/bin/activate`, or `.venv\Scripts\activate` on Windows) or prefix commands with `uv run`, e.g. `uv run pytest tests` or `uv run vpype flow_img examples/coffee.jpg show`.
 If `hnswlib` fails to build (it needs a C++ compiler), install `'.[fast,test]'` instead; it is only needed for `--hnsw_searcher`.
 
-The `flow_img`, `spiral_img`, `tsp_img`, `squiggle_img`, `circles_img`, `waves_img`, `halftone_img` and `hilbert_img` commands are defined in `vpype_flow_imager/cli.py`, which vpype imports on every command; it only imports click and vpype, and loads the drawing code (`vpype_flow_imager.py` with numba, OpenCV, ...; `spiral.py`; `tsp.py`; `squiggle.py`; `circles.py`; `waves.py`; `halftone.py`; `hilbert.py`) only when a command runs. Those seven commands share `imaging.py`: image loading, resizing, the darkness map, the CMYK split and adding the paths to the document (`SourceImage`). Keep heavy imports out of it. After changing the plugin entry points in `pyproject.toml`, reinstall (`pip install -e .`) so that vpype finds them. The tests also run on GitHub Actions for every push and pull request (`.github/workflows/tests.yml`).
+The `flow_img`, `spiral_img`, `tsp_img`, `squiggle_img`, `circles_img`, `waves_img`, `halftone_img`, `hilbert_img` and `pen_preview` commands are defined in `vpype_flow_imager/cli.py`, which vpype imports on every command; it only imports click and vpype, and loads the drawing code (`vpype_flow_imager.py` with numba, OpenCV, ...; `spiral.py`; `tsp.py`; `squiggle.py`; `circles.py`; `waves.py`; `halftone.py`; `hilbert.py`; `preview.py`) only when a command runs. Those seven commands share `imaging.py`: image loading, resizing, the darkness map, the CMYK split and adding the paths to the document (`SourceImage`). Keep heavy imports out of it. After changing the plugin entry points in `pyproject.toml`, reinstall (`pip install -e .`) so that vpype finds them. The tests also run on GitHub Actions for every push and pull request (`.github/workflows/tests.yml`).
 
 Run the tests:
 ```bash

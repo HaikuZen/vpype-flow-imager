@@ -85,11 +85,12 @@ def waves(darkness, pitch=6.0, height=6.0, step=1.0, occlude=True):
 
 
 def waves_img(document, filename, pitch, height, gamma, invert, max_size, occlude,
-              layer):
+              layer, width=None, pen=None):
     """ The body of the `waves_img` command (defined in cli.py) """
     import vpype_cli
 
-    src = SourceImage(filename, max_size)
+    src = SourceImage(filename, max_size, width=width, pen=pen)
+    pitch = src.spacing(pitch, 4, 6.0)
     paths = waves(src.darkness(pitch, gamma, invert=invert), pitch=pitch, height=height,
                   occlude=occlude)
     src.add_paths(document, paths, vpype_cli.single_to_layer_id(layer, document))

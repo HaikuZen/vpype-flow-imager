@@ -190,18 +190,32 @@ def tsp_art(darkness, n_points=15000, iterations=30, rng=None, use_jit=None):
     return pts[solve_tsp(pts, use_jit=use_jit)]
 
 
-def tsp_img(document, filename, points, iterations, gamma, max_size, seed, layer):
+def points_for_spacing(darkness, spacing):
+    """Number of stipple points that puts the points in black areas about `spacing`
+    px apart (tsp_art spreads them with density ~ darkness ** 2)."""
+    weight = float((darkness ** 2).sum())  # black-pixel equivalents
+    return int(min(max(round(weight / (spacing * spacing)), 100), 200000))
+
+
+def tsp_img(document, filename, points, iterations, gamma, max_size, seed, layer,
+            width=None, pen=None, cmyk=False):
     """ The body of the `tsp_img` command (defined in cli.py) """
     import vpype_cli
 
-    from .imaging import SourceImage
+    from .imaging import CMYK_COLORS, SourceImage
 
-    src = SourceImage(filename, max_size)
-    # pitch=1: only a light (half-pixel) blur, the stippling averages the rest
-    darkness = src.darkness(1.0, gamma)
+    src = SourceImage(filename, max_size, width=width, pen=pen)
     if seed is None:
         seed = int(np.random.randint(2 ** 31 - 1))  # follows vpype's global seed
-    path = tsp_art(darkness, n_points=points, iterations=iterations,
-                   rng=np.random.default_rng(seed))
-    src.add_paths(document, [path], vpype_cli.single_to_layer_id(layer, document))
+    target = vpype_cli.single_to_layer_id(layer, document)
+    for i, channel in enumerate(src.channels(cmyk)):
+        # pitch=1: only a light (half-pixel) blur, the stippling averages the rest
+        darkness = src.darkness(1.0, gamma, channel=channel)
+        n = points
+        if n is None:
+            n = 15000 if pen is None else points_for_spacing(darkness, 2 * src.pen_px())
+        # each ink its own stipple pattern (seeds seed, seed + 1, ...)
+        path = tsp_art(darkness, n_points=n, iterations=iterations,
+                       rng=np.random.default_rng(seed + i))
+        src.add_paths(document, [path], target + i, color=CMYK_COLORS[i] if cmyk else None)
     return src.finish(document)

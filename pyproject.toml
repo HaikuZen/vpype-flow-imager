@@ -46,6 +46,7 @@ circles_img = "vpype_flow_imager.cli:circles_img"
 waves_img = "vpype_flow_imager.cli:waves_img"
 halftone_img = "vpype_flow_imager.cli:halftone_img"
 hilbert_img = "vpype_flow_imager.cli:hilbert_img"
+pen_preview = "vpype_flow_imager.cli:pen_preview"
 
 [tool.setuptools]
 packages = ["vpype_flow_imager"]

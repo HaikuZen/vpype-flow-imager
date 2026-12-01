@@ -8,6 +8,22 @@ import click
 import vpype_cli
 
 
+def size_options(pen_note):
+    """--width and --pen, shared by all commands. pen_note says what --pen sets."""
+    def decorate(f):
+        f = click.option(
+            "--pen", type=vpype_cli.LengthType(), default=None,
+            help="Pen width at the final size (e.g. 0.3mm). " + pen_note + " An "
+                 "explicit spacing option still wins (with a warning if it would make "
+                 "lines merge).")(f)
+        f = click.option(
+            "--width", type=vpype_cli.LengthType(), default=None,
+            help="Final width of the drawing (e.g. 20cm). Default: the input image's "
+                 "width in pixels (1 px = 1/96 in).")(f)
+        return f
+    return decorate
+
+
 @click.command("flow_img", context_settings={'show_default': True})
 @click.argument("filename", type=vpype_cli.PathType(exists=True))
 @click.option(
@@ -37,16 +53,18 @@ import vpype_cli
 @click.option(
     "-ms",
     "--min_sep",
-    default=0.8,
+    default=None,
     type=vpype_cli.LengthType(),
-    help="Minimum flowline separation",
+    help="Minimum flowline separation, in dark areas (in pixels of the resized "
+         "image). Default: 0.8, or 1.5 pen widths with --pen.",
 )
 @click.option(
     "-Ms",
     "--max_sep",
-    default=10,
+    default=None,
     type=vpype_cli.LengthType(),
-    help="Maximum flowline separation",
+    help="Maximum flowline separation, in light areas (in pixels of the resized "
+         "image). Default: 10, or 12.5 * the minimum separation with --pen.",
 )
 @click.option(
     "-ml",
@@ -135,6 +153,7 @@ import vpype_cli
         default=None,
         help="Target layer or 'new'.  When CMYK enabled, this indicates the first (cyan) layer.",
     )
+@size_options("Sets the flowline separation in pen widths.")
 @vpype_cli.global_processor
 def vpype_flow_imager(document, **kwargs):
     """
@@ -153,8 +172,9 @@ vpype_flow_imager.help_group = "Plugins"
 @click.command("spiral_img", context_settings={'show_default': True})
 @click.argument("filename", type=vpype_cli.PathType(exists=True))
 @click.option(
-    "-p", "--pitch", default=5, type=vpype_cli.LengthType(),
-    help="Distance between the turns of the spiral (in pixels of the resized image).")
+    "-p", "--pitch", default=None, type=vpype_cli.LengthType(),
+    help="Distance between the turns of the spiral (in pixels of the resized image). "
+         "Default: 5, or 4 pen widths with --pen (8 per ink with --cmyk).")
 @click.option(
     "-a", "--amplitude", default=0.9, type=vpype_cli.FloatType(),
     help="Squiggle half-width in black areas, as a fraction of half the pitch "
@@ -174,8 +194,13 @@ vpype_flow_imager.help_group = "Plugins"
     help="Extend the spiral to the image corners, cut at the image border (several "
          "lines), instead of a single line inside the inscribed circle.")
 @click.option(
+    "--cmyk", is_flag=True,
+    help="Split the image into CMYK inks, each drawn as its own spiral, a quarter turn from the previous one, into consecutively "
+         "numbered, coloured layers starting from `layer`.")
+@click.option(
     "-l", "--layer", type=vpype_cli.LayerType(accept_new=True), default=None,
-    help="Target layer or 'new'.")
+    help="Target layer or 'new'. With --cmyk, the first (cyan) layer.")
+@size_options("Sets the turn spacing to 4 pen widths.")
 @vpype_cli.global_processor
 def spiral_img(document, **kwargs):
     """
@@ -194,9 +219,10 @@ spiral_img.help_group = "Plugins"
 @click.command("tsp_img", context_settings={'show_default': True})
 @click.argument("filename", type=vpype_cli.PathType(exists=True))
 @click.option(
-    "-n", "--points", default=15000, type=vpype_cli.IntegerType(),
+    "-n", "--points", default=None, type=vpype_cli.IntegerType(),
     help="Number of stipple points the line passes through. More points: more "
-         "detail and a longer plot.")
+         "detail and a longer plot. Default: 15000, or with --pen as many as put "
+         "the points in black areas 2 pen widths apart.")
 @click.option(
     "-i", "--iterations", default=30, type=vpype_cli.IntegerType(),
     help="Stippling (Lloyd) iterations: more iterations spread the points more "
@@ -211,8 +237,13 @@ spiral_img.help_group = "Plugins"
     "-s", "--seed", type=vpype_cli.IntegerType(),
     help="PRNG seed (overriding vpype seed)")
 @click.option(
+    "--cmyk", is_flag=True,
+    help="Split the image into CMYK inks, each drawn as its own line through its own stipple points, into consecutively "
+         "numbered, coloured layers starting from `layer`.")
+@click.option(
     "-l", "--layer", type=vpype_cli.LayerType(accept_new=True), default=None,
-    help="Target layer or 'new'.")
+    help="Target layer or 'new'. With --cmyk, the first (cyan) layer.")
+@size_options("Sets the number of points for this pen.")
 @vpype_cli.global_processor
 def tsp_img(document, **kwargs):
     """
@@ -232,8 +263,9 @@ tsp_img.help_group = "Plugins"
 @click.command("squiggle_img", context_settings={'show_default': True})
 @click.argument("filename", type=vpype_cli.PathType(exists=True))
 @click.option(
-    "-p", "--pitch", default=5, type=vpype_cli.LengthType(),
-    help="Distance between the lines (in pixels of the resized image).")
+    "-p", "--pitch", default=None, type=vpype_cli.LengthType(),
+    help="Distance between the lines (in pixels of the resized image). Default: 5, "
+         "or 4 pen widths with --pen.")
 @click.option(
     "-a", "--amplitude", default=0.9, type=vpype_cli.FloatType(),
     help="Squiggle half-width in black areas, as a fraction of half the pitch "
@@ -263,6 +295,7 @@ tsp_img.help_group = "Plugins"
 @click.option(
     "-l", "--layer", type=vpype_cli.LayerType(accept_new=True), default=None,
     help="Target layer or 'new'. With --cmyk, the first (cyan) layer.")
+@size_options("Sets the line spacing to 4 pen widths.")
 @vpype_cli.global_processor
 def squiggle_img(document, **kwargs):
     """
@@ -281,8 +314,9 @@ squiggle_img.help_group = "Plugins"
 @click.command("circles_img", context_settings={'show_default': True})
 @click.argument("filename", type=vpype_cli.PathType(exists=True))
 @click.option(
-    "-p", "--pitch", default=5, type=vpype_cli.LengthType(),
-    help="Distance between the rings (in pixels of the resized image).")
+    "-p", "--pitch", default=None, type=vpype_cli.LengthType(),
+    help="Distance between the rings (in pixels of the resized image). Default: 5, "
+         "or 4 pen widths with --pen (8 per ink with --cmyk).")
 @click.option(
     "-a", "--amplitude", default=0.9, type=vpype_cli.FloatType(),
     help="Squiggle half-width in black areas, as a fraction of half the pitch "
@@ -310,8 +344,13 @@ squiggle_img.help_group = "Plugins"
     "-c", "--connect", is_flag=True,
     help="Join the rings into one line with short radial steps (not with --cover).")
 @click.option(
+    "--cmyk", is_flag=True,
+    help="Split the image into CMYK inks, each drawn as its own rings, a quarter pitch out from the previous ink's, into consecutively "
+         "numbered, coloured layers starting from `layer`.")
+@click.option(
     "-l", "--layer", type=vpype_cli.LayerType(accept_new=True), default=None,
-    help="Target layer or 'new'.")
+    help="Target layer or 'new'. With --cmyk, the first (cyan) layer.")
+@size_options("Sets the ring spacing to 4 pen widths.")
 @vpype_cli.global_processor
 def circles_img(document, **kwargs):
     """
@@ -330,8 +369,9 @@ circles_img.help_group = "Plugins"
 @click.command("waves_img", context_settings={'show_default': True})
 @click.argument("filename", type=vpype_cli.PathType(exists=True))
 @click.option(
-    "-p", "--pitch", default=6, type=vpype_cli.LengthType(),
-    help="Distance between the lines (in pixels of the resized image).")
+    "-p", "--pitch", default=None, type=vpype_cli.LengthType(),
+    help="Distance between the lines (in pixels of the resized image). Default: 6, "
+         "or 4 pen widths with --pen.")
 @click.option(
     "-h", "--height", default=6.0, type=vpype_cli.FloatType(),
     help="Largest rise of a line (in black areas), in multiples of the pitch.")
@@ -350,6 +390,7 @@ circles_img.help_group = "Plugins"
 @click.option(
     "-l", "--layer", type=vpype_cli.LayerType(accept_new=True), default=None,
     help="Target layer or 'new'.")
+@size_options("Sets the line spacing to 4 pen widths.")
 @vpype_cli.global_processor
 def waves_img(document, **kwargs):
     """
@@ -369,8 +410,9 @@ waves_img.help_group = "Plugins"
 @click.command("halftone_img", context_settings={'show_default': True})
 @click.argument("filename", type=vpype_cli.PathType(exists=True))
 @click.option(
-    "-p", "--pitch", default=8, type=vpype_cli.LengthType(),
-    help="Distance between dot centres (in pixels of the resized image).")
+    "-p", "--pitch", default=None, type=vpype_cli.LengthType(),
+    help="Distance between dot centres (in pixels of the resized image). Default: "
+         "8, or 8 pen widths with --pen.")
 @click.option(
     "--style", type=click.Choice(["spiral", "circle"]), default="spiral",
     help="spiral: filled dots (a small spiral), dot area ~ darkness. circle: "
@@ -379,7 +421,7 @@ waves_img.help_group = "Plugins"
     "-f", "--fill_pitch", default=None, type=vpype_cli.LengthType(),
     help="Distance between the turns of the spiral filling a dot (in pixels of "
          "the resized image); about the pen width at the final size. Default: "
-         "pitch / 8.")
+         "pitch / 8, or 1 pen width with --pen.")
 @click.option(
     "--angle", default=45, type=vpype_cli.AngleType(),
     help="Screen angle (counterclockwise). With --cmyk, the default keeps the "
@@ -401,6 +443,7 @@ waves_img.help_group = "Plugins"
 @click.option(
     "-l", "--layer", type=vpype_cli.LayerType(accept_new=True), default=None,
     help="Target layer or 'new'. With --cmyk, the first (cyan) layer.")
+@size_options("Sets the dot spacing to 8 pen widths and the fill to 1.")
 @vpype_cli.global_processor
 def halftone_img(document, **kwargs):
     """
@@ -419,9 +462,10 @@ halftone_img.help_group = "Plugins"
 @click.command("hilbert_img", context_settings={'show_default': True})
 @click.argument("filename", type=vpype_cli.PathType(exists=True))
 @click.option(
-    "-p", "--pitch", default=1.5, type=vpype_cli.LengthType(),
+    "-p", "--pitch", default=None, type=vpype_cli.LengthType(),
     help="Line spacing in black areas (in pixels of the resized image); lighter "
-         "areas get proportionally wider spacing.")
+         "areas get proportionally wider spacing. Default: 1.5, or 1.5 pen widths "
+         "with --pen.")
 @click.option(
     "-m", "--max_cell", default=None, type=vpype_cli.LengthType(),
     help="Largest cell size, used in white areas (in pixels of the resized "
@@ -433,8 +477,13 @@ halftone_img.help_group = "Plugins"
     "--max_size", default=800, type=vpype_cli.LengthType(),
     help="The input image will be rescaled to have sides at most max_size px")
 @click.option(
+    "--cmyk", is_flag=True,
+    help="Split the image into CMYK inks, each drawn as its own curve, shifted by half a cell from the others, into consecutively "
+         "numbered, coloured layers starting from `layer`.")
+@click.option(
     "-l", "--layer", type=vpype_cli.LayerType(accept_new=True), default=None,
-    help="Target layer or 'new'.")
+    help="Target layer or 'new'. With --cmyk, the first (cyan) layer.")
+@size_options("Sets the black-area spacing to 1.5 pen widths.")
 @vpype_cli.global_processor
 def hilbert_img(document, **kwargs):
     """
@@ -448,3 +497,28 @@ def hilbert_img(document, **kwargs):
 
 
 hilbert_img.help_group = "Plugins"
+
+
+@click.command("pen_preview", context_settings={'show_default': True})
+@click.argument("output", type=click.Path(dir_okay=False))
+@click.option(
+    "--pen", type=vpype_cli.LengthType(), default=None,
+    help="Pen width for layers that have none (the drawing commands' --pen, or "
+         "vpype's penwidth, set one). Default: 0.3mm.")
+@click.option(
+    "--dpi", type=vpype_cli.IntegerType(), default=200,
+    help="Resolution of the image.")
+@vpype_cli.global_processor
+def pen_preview(document, **kwargs):
+    """
+    Render the drawing to an image with real pen widths.
+
+    Each layer is drawn with its pen width and colour, and overlapping inks mix
+    like on paper, to judge how dark the plot will be. Writes OUTPUT (e.g.
+    preview.png) and passes the drawing on unchanged.
+    """
+    from .preview import pen_preview as run
+    return run(document, **kwargs)
+
+
+pen_preview.help_group = "Plugins"

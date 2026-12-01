@@ -10,7 +10,7 @@ import math
 
 import numpy as np
 
-from .imaging import CMYK_ANGLES, SourceImage, sample_bilinear
+from .imaging import CMYK_ANGLES, CMYK_COLORS, SourceImage, sample_bilinear
 from .spiral import _arc_length, _theta_at_arc_length
 
 # below this fraction of the largest dot radius, no dot is drawn
@@ -109,11 +109,14 @@ def circle_halftone(darkness, pitch=8.0, style="spiral", fill_pitch=None, angle=
 
 
 def halftone_img(document, filename, pitch, style, fill_pitch, angle, grid, gamma,
-                 max_size, cmyk, layer):
+                 max_size, cmyk, layer, width=None, pen=None):
     """ The body of the `halftone_img` command (defined in cli.py) """
     import vpype_cli
 
-    src = SourceImage(filename, max_size)
+    src = SourceImage(filename, max_size, width=width, pen=pen)
+    pitch = src.spacing(pitch, 8, 8.0)
+    # the fill may overlap: no warning for a fill pitch below the pen width
+    fill_pitch = src.spacing(fill_pitch, 1, pitch / 8, name="fill_pitch", warn_below=0)
     channels = src.channels(cmyk)
     # with --cmyk, the default --angle (45, the usual black screen) keeps the
     # standard ink angles
@@ -122,5 +125,6 @@ def halftone_img(document, filename, pitch, style, fill_pitch, angle, grid, gamm
     for i, (channel, ang) in enumerate(zip(channels, angles)):
         dots = circle_halftone(src.darkness(pitch, gamma, channel=channel), pitch=pitch,
                                style=style, fill_pitch=fill_pitch, angle=ang, grid=grid)
-        src.add_paths(document, dots, target + i)
+        src.add_paths(document, dots, target + i,
+                      color=CMYK_COLORS[i] if cmyk else None)
     return src.finish(document)
