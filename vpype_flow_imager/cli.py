@@ -499,6 +499,50 @@ def hilbert_img(document, **kwargs):
 hilbert_img.help_group = "Plugins"
 
 
+@click.command("contour_img", context_settings={'show_default': True})
+@click.argument("filename", type=vpype_cli.PathType(exists=True))
+@click.option(
+    "-n", "--levels", default=8, type=vpype_cli.IntegerType(),
+    help="Number of darkness levels, evenly spaced between white and black; one "
+         "line where the image crosses each level.")
+@click.option(
+    "-b", "--blur", default=2.0, type=vpype_cli.FloatType(),
+    help="Smoothing of the image before tracing (Gaussian sigma, in pixels of the "
+         "resized image): larger values give fewer, rounder lines.")
+@click.option(
+    "-m", "--min_length", default=None, type=vpype_cli.LengthType(),
+    help="Drop lines shorter than this (in pixels of the resized image). Default: "
+         "10, or 8 pen widths with --pen.")
+@click.option(
+    "-g", "--gamma", default=1.0, type=vpype_cli.FloatType(),
+    help="Darkness is raised to this power: >1 moves the levels towards the dark "
+         "tones, <1 towards the light ones.")
+@click.option(
+    "--max_size", default=800, type=vpype_cli.LengthType(),
+    help="The input image will be rescaled to have sides at most max_size px")
+@click.option(
+    "--cmyk", is_flag=True,
+    help="Split the image into CMYK inks, each traced on its own, into consecutively "
+         "numbered, coloured layers starting from `layer`.")
+@click.option(
+    "-l", "--layer", type=vpype_cli.LayerType(accept_new=True), default=None,
+    help="Target layer or 'new'. With --cmyk, the first (cyan) layer.")
+@size_options("Sets the shortest line kept to 8 pen widths.")
+@vpype_cli.global_processor
+def contour_img(document, **kwargs):
+    """
+    Contour lines: topographic-map lines of equal brightness.
+
+    The image is read as a height map (dark = high) and cut at evenly spaced
+    levels. The lines are in the coordinates of the input image.
+    """
+    from .contour import contour_img as run
+    return run(document, **kwargs)
+
+
+contour_img.help_group = "Plugins"
+
+
 @click.command("pen_preview", context_settings={'show_default': True})
 @click.argument("output", type=click.Path(dir_okay=False))
 @click.option(
@@ -529,7 +573,7 @@ pen_preview.help_group = "Plugins"
 @click.option(
     "-c", "--command", "command", default="flow_img",
     type=click.Choice(["flow_img", "spiral_img", "tsp_img", "squiggle_img", "circles_img",
-                       "waves_img", "halftone_img", "hilbert_img"]),
+                       "waves_img", "halftone_img", "hilbert_img", "contour_img"]),
     help="The drawing command selected when the window opens.")
 @click.option(
     "-l", "--layer", type=vpype_cli.LayerType(accept_new=True), default=None,

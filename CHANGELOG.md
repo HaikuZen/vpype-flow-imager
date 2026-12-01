@@ -29,6 +29,10 @@
   commands' own options, and each redraw runs the equivalent command line, which is
   shown and printed on OK. OK hands the drawing to the rest of the pipeline; Cancel
   leaves it unchanged. Needs vpype's viewer: new `[gui]` extra (`vpype[all]`).
+- `contour_img` command: topographic-map contour lines of equal brightness. The
+  darkness is cut at `--levels` evenly spaced levels and traced with marching squares,
+  interpolated between pixels; `--blur` sets how much image texture becomes lines and
+  `--min_length` drops small loops (8 pen widths with `--pen`). Supports `--cmyk`.
 
 ### Fixed
 

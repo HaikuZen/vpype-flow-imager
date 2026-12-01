@@ -83,7 +83,7 @@ def test_cli_writes_the_image_and_passes_the_drawing_on(ramp, tmp_path):
 
 @pytest.mark.parametrize("command", ["flow_img -s 1", "spiral_img", "tsp_img -s 1",
                                      "squiggle_img", "circles_img", "waves_img",
-                                     "halftone_img", "hilbert_img"])
+                                     "halftone_img", "hilbert_img", "contour_img"])
 def test_drawing_commands_record_the_pen(command, ramp):
     doc = vpype_cli.execute(f"{command} --max_size 60 --pen 0.4mm '{ramp}'")
     for lc in doc.layers.values():

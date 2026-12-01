@@ -48,6 +48,7 @@ circles_img = "vpype_flow_imager.cli:circles_img"
 waves_img = "vpype_flow_imager.cli:waves_img"
 halftone_img = "vpype_flow_imager.cli:halftone_img"
 hilbert_img = "vpype_flow_imager.cli:hilbert_img"
+contour_img = "vpype_flow_imager.cli:contour_img"
 pen_preview = "vpype_flow_imager.cli:pen_preview"
 imager_gui = "vpype_flow_imager.cli:imager_gui"
 

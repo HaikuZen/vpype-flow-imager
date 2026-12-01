@@ -26,6 +26,7 @@ COMMANDS = {
     "waves_img": "waves_img",
     "halftone_img": "halftone_img",
     "hilbert_img": "hilbert_img",
+    "contour_img": "contour_img",
 }
 # Options the window does not show: imager_gui's own --layer decides the layer
 HIDDEN = {"layer"}

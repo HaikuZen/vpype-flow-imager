@@ -14,6 +14,7 @@
 * `waves_img` - horizontal lines pushed up where the image is dark, hiding the lines behind them like a mountain range, see [Waves](#waves).
 * `halftone_img` - newspaper-style halftone: dots on a grid, sized by the image darkness, optionally in CMYK, see [Circle halftone](#circle-halftone).
 * `hilbert_img` - one continuous line along a Hilbert curve that folds more finely where the image is dark, see [Hilbert curve halftone](#hilbert-curve-halftone).
+* `contour_img` - topographic-map contour lines of equal brightness, see [Contour lines](#contour-lines).
 
 All commands except `waves_img` can draw in colour with `--cmyk`, one layer per ink, and all of them take the final size and pen width (see [Final size and pen width](#final-size-and-pen-width)).
 
@@ -23,7 +24,7 @@ To try the commands and their parameters interactively, `imager_gui` opens a win
 <img src="examples/coffee_squiggle.png" width="300" /> <img src="examples/coffee_squiggle_cmyk.jpg" width="300" />
 <img src="examples/coffee_circles.png" width="300" /> <img src="examples/coffee_waves.png" width="300" />
 <img src="examples/coffee_halftone.png" width="300" /> <img src="examples/coffee_halftone_cmyk.jpg" width="300" />
-<img src="examples/coffee_hilbert.png" width="300" />
+<img src="examples/coffee_hilbert.png" width="300" /> <img src="examples/coffee_contour.png" width="300" />
 
 ## Getting Started
 
@@ -154,9 +155,9 @@ $ pipx inject vpype 'vpype-flow-imager[fast] @ git+https://github.com/HaikuZen/v
 
 If you still get errors, feel free to create an issue here on github, or ask around at the ([drawingbots discord](https://discordapp.com/invite/XHP3dBg)).
 
-`vpype spiral_img --help`, `vpype tsp_img --help`, `vpype squiggle_img --help`, `vpype circles_img --help`, `vpype waves_img --help`, `vpype halftone_img --help` and `vpype hilbert_img --help` show the options of the other commands (also listed in [Spiral halftone](#spiral-halftone), [TSP art](#tsp-art), [Squiggle lines](#squiggle-lines), [Concentric circles](#concentric-circles), [Waves](#waves), [Circle halftone](#circle-halftone) and [Hilbert curve halftone](#hilbert-curve-halftone)).
+`vpype spiral_img --help`, `vpype tsp_img --help`, `vpype squiggle_img --help`, `vpype circles_img --help`, `vpype waves_img --help`, `vpype halftone_img --help`, `vpype hilbert_img --help` and `vpype contour_img --help` show the options of the other commands (also listed in [Spiral halftone](#spiral-halftone), [TSP art](#tsp-art), [Squiggle lines](#squiggle-lines), [Concentric circles](#concentric-circles), [Waves](#waves), [Circle halftone](#circle-halftone), [Hilbert curve halftone](#hilbert-curve-halftone) and [Contour lines](#contour-lines)).
 
-To create a SVG, combine the `flow_img` (or `spiral_img`, `tsp_img`, `squiggle_img`, `circles_img`, `waves_img`, `halftone_img`, `hilbert_img`) command with the `write` command (check `vpype`'s documentation for more
+To create a SVG, combine the `flow_img` (or `spiral_img`, `tsp_img`, `squiggle_img`, `circles_img`, `waves_img`, `halftone_img`, `hilbert_img`, `contour_img`) command with the `write` command (check `vpype`'s documentation for more
 information). Here is an example:
 
 ```bash
@@ -192,7 +193,7 @@ Usage: vpype imager_gui [OPTIONS] FILENAME
   unchanged. Needs vpype's viewer: pip install 'vpype[all]'.
 
 Options:
-  -c, --command [flow_img|spiral_img|tsp_img|squiggle_img|circles_img|waves_img|halftone_img|hilbert_img]
+  -c, --command [flow_img|spiral_img|tsp_img|squiggle_img|circles_img|waves_img|halftone_img|hilbert_img|contour_img]
                                   The drawing command selected when the window
                                   opens.  [default: flow_img]
   -l, --layer LID                 Target layer or 'new'. With several layers
@@ -214,6 +215,7 @@ Every command takes two options for the plot you are making:
 | `tsp_img` | as many points as put them 2 pen widths apart in black areas (`--points`) |
 | `halftone_img` | dot cells 8 pen widths wide (`--pitch`), dots filled with turns 1 pen width apart (`--fill_pitch`) |
 | `hilbert_img` | line spacing in black areas of 1.5 pen widths (`--pitch`) |
+| `contour_img` | lines shorter than 8 pen widths dropped (`--min_length`); the line spacing follows the image |
 
 An explicit spacing option still wins; if it would put lines closer than about two pen widths, the command warns that the plot will be much darker than the preview.
 
@@ -854,6 +856,72 @@ Tips:
 * `--max_cell` sets how open the white areas are; smaller values keep more of the curve's maze structure visible in the highlights.
 * Non-square images are covered by slightly stretched curves (at most 1.5:1 for any aspect ratio), so the folds can be a little wider than tall or the other way round.
 * The line is made of short right-angled steps; `linesimplify` reduces it only a little (for `coffee.jpg` on A4: from 75k to 68k segments).
+
+## Contour lines
+
+`contour_img` draws the lines of a topographic map, reading the image as a height map where dark is high. The darkness is cut at `--levels` evenly spaced levels, and each cut is traced with marching squares; the lines pass between pixels where the darkness crosses the level exactly, so they are smooth rather than stepped. Dark and bright spots give closed loops, and the lines that reach the image border end there.
+
+```bash
+$ vpype contour_img -n 12 -b 4 examples/coffee.jpg write coffee_contour.svg show
+```
+
+<img src="examples/coffee_contour.png" width="300" />
+
+More examples:
+```bash
+# more levels: closer lines in gradients, more detail
+$ vpype contour_img -n 20 photo.jpg write out.svg
+
+# each CMYK ink traced on its own, one coloured layer per ink
+$ vpype contour_img --cmyk photo.jpg write --layer-label "Pen%%d" out.svg
+
+# ready to plot: 19 cm wide (A4 minus 1 cm margins) for a 0.3 mm pen, centred on A4, sorted to cut pen-up travel
+$ vpype contour_img --width 19cm --pen 0.3mm photo.jpg layout a4 linesimplify linesort write out.svg
+```
+
+Options:
+```
+Usage: vpype contour_img [OPTIONS] FILENAME
+
+  Contour lines: topographic-map lines of equal brightness.
+
+  The image is read as a height map (dark = high) and cut at evenly spaced
+  levels. The lines are in the coordinates of the input image.
+
+Options:
+  -n, --levels NUMBER      Number of darkness levels, evenly spaced between
+                           white and black; one line where the image crosses
+                           each level.  [default: 8]
+  -b, --blur NUMBER        Smoothing of the image before tracing (Gaussian
+                           sigma, in pixels of the resized image): larger
+                           values give fewer, rounder lines.  [default: 2.0]
+  -m, --min_length LENGTH  Drop lines shorter than this (in pixels of the
+                           resized image). Default: 10, or 8 pen widths with
+                           --pen.
+  -g, --gamma NUMBER       Darkness is raised to this power: >1 moves the
+                           levels towards the dark tones, <1 towards the light
+                           ones.  [default: 1.0]
+  --max_size LENGTH        The input image will be rescaled to have sides at
+                           most max_size px  [default: 800]
+  --cmyk                   Split the image into CMYK inks, each traced on its
+                           own, into consecutively numbered, coloured layers
+                           starting from `layer`.
+  -l, --layer LID          Target layer or 'new'. With --cmyk, the first
+                           (cyan) layer.
+  --width LENGTH           Final width of the drawing (e.g. 20cm). Default:
+                           the input image's width in pixels (1 px = 1/96 in).
+  --pen LENGTH             Pen width at the final size (e.g. 0.3mm). Sets the
+                           shortest line kept to 8 pen widths. An explicit
+                           spacing option still wins (with a warning if it
+                           would make lines merge).
+  --help                   Show this message and exit.
+```
+
+Tips:
+* `--blur` decides how much of the image texture becomes lines. The default (2) keeps fine detail, and with it the grain of wood, skin or paper; 4 to 8 leaves the main shapes, as in the example above.
+* Like a real map, the lines are close together where the brightness changes quickly (edges) and far apart in smooth gradients, so the amount of ink does not follow the tone: the drawing shows shapes and gradients rather than shading.
+* `--min_length` drops the small loops that noise leaves around single specks; raise it for a cleaner drawing.
+* `--gamma` moves the levels: above 1 they crowd into the dark tones, below 1 into the light ones.
 
 ## Development
 

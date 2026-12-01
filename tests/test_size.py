@@ -13,7 +13,7 @@ from vpype_flow_imager.vpype_flow_imager import resolve_size  # noqa: E402
 
 CM = 96 / 2.54  # vpype px per cm
 COMMANDS = ["flow_img", "spiral_img", "tsp_img", "squiggle_img", "circles_img",
-            "waves_img", "halftone_img", "hilbert_img"]
+            "waves_img", "halftone_img", "hilbert_img", "contour_img"]
 
 
 @pytest.fixture
@@ -51,7 +51,8 @@ def test_width_sets_the_output_size(command, ramp):
     assert sized.bounds() == pytest.approx(tuple(f * b for b in plain.bounds()), rel=1e-6)
 
 
-@pytest.mark.parametrize("command", COMMANDS)
+# contour_img's line spacing follows the image; --pen only sets --min_length
+@pytest.mark.parametrize("command", [c for c in COMMANDS if c != "contour_img"])
 def test_pen_changes_the_spacing(command, ramp):
     seed = "-s 1 " if command in ("flow_img", "tsp_img") else ""
     fine = vpype_cli.execute(f"{command} {seed}--max_size 60 --width 10cm --pen 0.2mm '{ramp}'")

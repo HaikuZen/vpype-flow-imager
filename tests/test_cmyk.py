@@ -1,4 +1,4 @@
-"""--cmyk for spiral_img, circles_img, hilbert_img and tsp_img."""
+"""--cmyk for spiral_img, circles_img, hilbert_img, tsp_img and contour_img."""
 import math
 
 import numpy as np
@@ -31,7 +31,7 @@ def colour_image(tmp_path):
     return str(path)
 
 
-@pytest.mark.parametrize("command", ["spiral_img", "circles_img", "hilbert_img",
+@pytest.mark.parametrize("command", ["spiral_img", "circles_img", "hilbert_img", "contour_img",
                                      "tsp_img -s 2 -n 400 -i 5"])
 def test_cmyk_gives_four_coloured_layers(command, colour_image):
     doc = vpype_cli.execute(f"{command} --cmyk --max_size 120 '{colour_image}'")
